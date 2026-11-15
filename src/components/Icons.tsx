@@ -1,0 +1,118 @@
+import type { SVGProps } from 'react';
+
+type P = SVGProps<SVGSVGElement> & { size?: number };
+
+function base({ size = 16, ...rest }: P) {
+  return {
+    width: size,
+    height: size,
+    viewBox: '0 0 24 24',
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 1.8,
+    strokeLinecap: 'round' as const,
+    strokeLinejoin: 'round' as const,
+    'aria-hidden': true,
+    ...rest
+  };
+}
+
+export const IconBowl = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M3 11h18a9 9 0 0 1-18 0z" />
+    <path d="M8 7c0-1.5 1-2 1-3.5" />
+    <path d="M12 7c0-1.5 1-2 1-3.5" />
+    <path d="M16 7c0-1.5 1-2 1-3.5" />
+  </svg>
+);
+export const IconPlus = (p: P) => (
+  <svg {...base(p)} strokeWidth={2}>
+    <path d="M12 5v14M5 12h14" />
+  </svg>
+);
+export const IconCheck = (p: P) => (
+  <svg {...base(p)} strokeWidth={2}>
+    <path d="M5 12l5 5 9-10" />
+  </svg>
+);
+export const IconClose = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M6 6l12 12M18 6L6 18" />
+  </svg>
+);
+export const IconSearch = (p: P) => (
+  <svg {...base(p)}>
+    <circle cx="11" cy="11" r="7" />
+    <path d="M20 20l-3.5-3.5" />
+  </svg>
+);
+export const IconClock = (p: P) => (
+  <svg {...base(p)}>
+    <circle cx="12" cy="12" r="9" />
+    <path d="M12 7v5l3 2" />
+  </svg>
+);
+export const IconPlay = ({ size = 16, ...rest }: P) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" {...rest}>
+    <path d="M7 4.5v15l13-7.5z" />
+  </svg>
+);
+export const IconArrow = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M5 12h14M13 6l6 6-6 6" />
+  </svg>
+);
+export const IconImage = (p: P) => (
+  <svg {...base(p)} strokeWidth={2}>
+    <rect x="3" y="5" width="18" height="14" rx="2" />
+    <circle cx="9" cy="10" r="1.6" />
+    <path d="M21 16l-5-5-9 8" />
+  </svg>
+);
+export const IconCart = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M3 4h2l2.5 11h11L21 7H6.5" />
+    <circle cx="9" cy="19.5" r="1.3" />
+    <circle cx="17" cy="19.5" r="1.3" />
+  </svg>
+);
+export const IconPdf = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" />
+    <path d="M14 3v5h5" />
+    <path d="M12 12v6M9 15l3 3 3-3" />
+  </svg>
+);
+export const IconChecklist = (p: P) => (
+  <svg {...base(p)}>
+    <rect x="4" y="3" width="16" height="18" rx="2" />
+    <path d="M8 9l1.5 1.5L12 8M8 15l1.5 1.5L12 14M14 9.5h3M14 15.5h3" />
+  </svg>
+);
+export const IconShare = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M12 3v12M7 8l5-5 5 5" />
+    <path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" />
+  </svg>
+);
+export const IconSpark = (p: P) => (
+  <svg {...base(p)} strokeWidth={2}>
+    <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z" />
+  </svg>
+);
+export const IconWarn = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M12 3l9 16H3z" />
+    <path d="M12 10v4M12 17v.5" />
+  </svg>
+);
+export const IconTrash = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13" />
+  </svg>
+);
+export const IconEdit = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M4 20h4L19 9l-4-4L4 16z" />
+  </svg>
+);

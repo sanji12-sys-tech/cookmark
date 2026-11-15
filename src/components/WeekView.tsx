@@ -1,0 +1,113 @@
+import { useState } from 'react';
+import type { Recipe } from '../types';
+import { metaLine, tintFor } from '../lib/recipe';
+import type { ShoppingItem } from '../lib/shopping';
+import { Photo } from './Photo';
+import { IconCart, IconChecklist, IconClose, IconPdf, IconPlay, IconPlus } from './Icons';
+
+interface Props {
+  recipes: Recipe[];
+  shopping: ShoppingItem[];
+  summary: string;
+  onOpen: (id: string) => void;
+  onRemove: (id: string) => void;
+  onBrowse: () => void;
+  onNotes: () => void;
+}
+
+export function WeekView({ recipes, shopping, summary, onOpen, onRemove, onBrowse, onNotes }: Props) {
+  const [ticked, setTicked] = useState<Record<string, boolean>>({});
+
+  return (
+    <main className="page">
+      <section className="page__head">
+        <div>
+          <p className="small muted">Meal plan</p>
+          <h1 className="display">This week</h1>
+          <p className="lead">{summary}</p>
+        </div>
+        {recipes.length > 0 && (
+          <div className="row wrap gap no-print">
+            <button type="button" className="btn" onClick={() => window.print()}>
+              <IconPdf />
+              Export PDF
+            </button>
+            <button type="button" className="btn btn--dark" onClick={onNotes}>
+              <IconChecklist />
+              Send to Apple Notes
+            </button>
+          </div>
+        )}
+      </section>
+
+      {recipes.length === 0 ? (
+        <div className="empty">
+          <p className="heading">Nothing planned yet</p>
+          <p className="muted">Pick a few recipes and your shopping list builds itself.</p>
+          <button type="button" className="btn btn--dark" onClick={onBrowse}>
+            Browse recipes
+          </button>
+        </div>
+      ) : (
+        <div className="week">
+          <section aria-label="Planned meals" className="week__meals">
+            {recipes.map((r, i) => (
+              <article key={r.id} className="meal print-plain">
+                <Photo src={r.photos[0]} tint={tintFor(r.id)} alt={r.title} label="" iconSize={30} className="meal__photo no-print" />
+                <div className="meal__text">
+                  <p className="small muted">
+                    Meal {i + 1} · by {r.creator} on {r.source}
+                  </p>
+                  <h3 className="meal__title">{r.title}</h3>
+                  <p className="small muted">{metaLine(r)}</p>
+                </div>
+                <div className="row wrap gap-sm no-print">
+                  <a className="btn btn--dark" href={r.link} target="_blank" rel="noopener noreferrer">
+                    <IconPlay size={14} />
+                    Watch
+                  </a>
+                  <button type="button" className="btn" onClick={() => onOpen(r.id)}>
+                    Details
+                  </button>
+                  <button type="button" className="icon-btn" onClick={() => onRemove(r.id)} aria-label={`Remove ${r.title} from this week`}>
+                    <IconClose />
+                  </button>
+                </div>
+              </article>
+            ))}
+            <button type="button" className="add-more no-print" onClick={onBrowse}>
+              <IconPlus />
+              Add another meal
+            </button>
+          </section>
+
+          <aside aria-label="Shopping list" className="shop print-plain">
+            <div className="row gap-sm">
+              <IconCart size={20} className="clay" />
+              <h2 className="heading">Shopping list</h2>
+            </div>
+            <p className="small muted shop__sub">{shopping.length} items, combined across your meals</p>
+            <ul className="shop__list">
+              {shopping.map((s) => (
+                <li key={s.key}>
+                  <label className={ticked[s.key] ? 'is-ticked' : ''}>
+                    <input type="checkbox" checked={!!ticked[s.key]} onChange={(e) => setTicked((t) => ({ ...t, [s.key]: e.target.checked }))} />
+                    <span className="shop__text">
+                      <span className="shop__name">{s.name}</span>
+                      {s.uses.map((u, n) => (
+                        <span key={n} className="shop__use">
+                          <span className="swatch" style={{ background: u.colour }} />
+                          {u.q} for {u.recipe}
+                        </span>
+                      ))}
+                    </span>
+                  </label>
+                </li>
+              ))}
+            </ul>
+          </aside>
+        </div>
+      )}
+    </main>
+  );
+}
