@@ -25,6 +25,10 @@ Then open **http://localhost:5173**.
 
 `npm run dev` starts two things together: the website (port 5173) and the small import server that reads links (port 8787).
 
+### Open it on your iPhone
+
+Run `npm run dev:phone` instead, then on your iPhone (same Wi-Fi) open **https://&lt;your PC's Wi-Fi IP&gt;:5173**. The terminal prints the address next to "Network". The first time, Safari warns that the certificate isn't trusted: tap **Show Details → visit this website**. It's your own PC's self-signed certificate, and https is what lets the iPhone share the shopping list file to Mail.
+
 ### Turn on the AI import
 
 1. Get an API key at [console.anthropic.com](https://console.anthropic.com) (it needs a little prepaid credit; one import costs a few cents or less).

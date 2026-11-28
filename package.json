@@ -6,7 +6,7 @@
   "description": "Cookmark: save recipes from YouTube, plan your week, and take one shopping list to the shops.",
   "scripts": {
     "dev": "concurrently -k -n web,api -c gray,yellow \"vite\" \"tsx watch server/index.ts\"",
-    "dev:phone": "concurrently -k -n web,api -c gray,yellow \"vite --host\" \"tsx watch server/index.ts\"",
+    "dev:phone": "concurrently -k -n web,api -c gray,yellow \"vite --host --mode phone\" \"tsx watch server/index.ts\"",
     "dev:web": "vite",
     "dev:api": "tsx watch server/index.ts",
     "build": "tsc -b && vite build",
@@ -26,6 +26,7 @@
     "@types/node": "^22.10.0",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-basic-ssl": "^1.2.0",
     "@vitejs/plugin-react": "^4.3.4",
     "concurrently": "^9.1.0",
     "tsx": "^4.19.2",
