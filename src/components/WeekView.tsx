@@ -3,6 +3,8 @@ import type { Recipe } from '../types';
 import { useTicks } from '../lib/ticks';
 import { metaLine, tintFor } from '../lib/recipe';
 import { amountText, groupByAisle, type ShoppingItem } from '../lib/shopping';
+import { AISLE_COLOURS } from '../lib/aisles';
+import type { CSSProperties } from 'react';
 import { Photo } from './Photo';
 import { IconCart, IconChecklist, IconClose, IconPdf, IconPlay, IconPlus, IconSearch } from './Icons';
 
@@ -126,7 +128,10 @@ export function WeekView({ recipes, shopping, summary, onOpen, onRemove, onBrows
             <div className="shop__groups">
               {groupByAisle(visible).map((g) => (
                 <section key={g.aisle} className="shop__group" aria-label={g.aisle}>
-                  <h3 className="shop__aisle">{g.aisle}</h3>
+                  {/* --aisle is only used by the print styles: pastel bands in the PDF. */}
+                  <h3 className="shop__aisle" style={{ '--aisle': AISLE_COLOURS[g.aisle] } as CSSProperties}>
+                    {g.aisle}
+                  </h3>
                   <ul className="shop__list">
                     {g.items.map((s) => (
                       <li key={s.key}>

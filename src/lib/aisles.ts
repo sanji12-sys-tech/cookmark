@@ -16,6 +16,20 @@ export const AISLES = [
 
 export type Aisle = (typeof AISLES)[number];
 
+/** Pastel header colour for each aisle. Used only in the PDF export (print styles). */
+export const AISLE_COLOURS: Record<Aisle, string> = {
+  'Fruit & veg': '#DCEFD6', // green
+  'Meat & seafood': '#F6D5D1', // red
+  'Dairy, eggs & deli': '#FBF2D5', // vanilla
+  Bakery: '#EFE1C9', // wheat
+  'Rice, pasta & noodles': '#F7EDB5', // butter yellow
+  'Sauces, oils & vinegar': '#FADFC8', // apricot
+  'Herbs, spices & baking': '#F6DCEA', // pink
+  'Cans & jars': '#D9E5F3', // blue
+  Frozen: '#D4EEEF', // icy aqua
+  Other: '#ECEAE4' // warm grey
+};
+
 // Checked top to bottom; the first match wins. So the more specific rules
 // come first: "frozen peas" is Frozen (not veg), "egg noodles" are noodles
 // (not eggs), "chicken stock" is a pantry item (not meat), "coconut milk" is

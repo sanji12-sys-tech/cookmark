@@ -267,10 +267,13 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   .shop .row svg { width: 12pt; height: 12pt; }
   .shop__sub { display: none; }
   .shop__groups { display: block; column-count: 2; column-gap: 8mm; margin-top: 2mm; }
-  .shop__group { break-inside: avoid; margin-bottom: 2.5mm; }
-  .shop__aisle { margin: 0 0 0.5mm; font-size: 7.5pt; color: #444; }
+  .shop__group { break-inside: avoid; margin-bottom: 2mm; }
+  /* Each aisle gets its own pastel band (colours in lib/aisles.ts), PDF only */
+  .shop__aisle { margin: 0 0 0.3mm; padding: 0.5mm 2mm; border-radius: 1mm; font-size: 7.5pt; color: #2a2a28; background: var(--aisle, #ECEAE4); print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  /* The band is the divider, so the first item needs no line above it */
   .shop__list li { border-top: 0.3pt solid #ddd; }
-  .shop__list label { gap: 1.5mm; padding: 0.6mm 0; }
+  .shop__list li:first-child { border-top: 0; }
+  .shop__list label { gap: 1.5mm; padding: 0.45mm 0; }
   .shop__list input { width: 8pt; height: 8pt; margin: 0.5pt 0 0; }
   .shop__text { display: block; }
   .shop__name { font-size: 9pt; }
