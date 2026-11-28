@@ -10,7 +10,8 @@ import { NotesModal } from './components/NotesModal';
 import { Modal } from './components/Modal';
 import { Gate } from './components/Gate';
 import { RecipeForm } from './components/RecipeForm';
-import { IconBowl, IconClose, IconPlus } from './components/Icons';
+import { IconBowl, IconClose, IconMoon, IconPlus, IconSun } from './components/Icons';
+import { useTheme } from './lib/theme';
 
 type View = 'library' | 'week';
 
@@ -19,6 +20,7 @@ export default function App() {
     status, recipes, week, error, clearError, oldRecipes, moveOldRecipes, skipOldRecipes, login, retry,
     addRecipe, updateRecipe, deleteRecipe, toggleWeek
   } = useCookmark();
+  const { theme, toggle: toggleTheme } = useTheme();
   const [moving, setMoving] = useState(false);
   const [moveError, setMoveError] = useState('');
   const [view, setView] = useState<View>('library');
@@ -67,10 +69,21 @@ export default function App() {
               This week <span className="count">{n}</span>
             </button>
           </nav>
-          <button type="button" className="btn btn--dark btn--lg" onClick={() => setAdding(true)}>
-            <IconPlus />
-            Add recipe
-          </button>
+          <div className="topbar__actions">
+            <button
+              type="button"
+              className="icon-btn"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={theme === 'dark' ? 'Light mode' : 'Dark mode'}
+            >
+              {theme === 'dark' ? <IconSun size={20} /> : <IconMoon size={20} />}
+            </button>
+            <button type="button" className="btn btn--dark btn--lg" onClick={() => setAdding(true)}>
+              <IconPlus />
+              Add recipe
+            </button>
+          </div>
         </div>
       </header>
 

@@ -17,6 +17,7 @@ The owner is learning to code; explain changes in plain language and keep commit
 
 ## Design rules (Anthropic-style)
 - Colours: ivory `#FAF9F5` page, white cards, slate `#141413` text and primary buttons, clay `#D97757` as the one accent (icons, focus rings; never as text on white). Warm greys only. The one exception, at the owner's request: in the **PDF export only**, each aisle header has its own pastel band (`AISLE_COLOURS` in `lib/aisles.ts`, applied in the `@media print` styles). Keep these off the website.
+- Dark mode: `:root[data-theme='dark']` in `styles.css` holds the dark value of every colour variable. `index.html` picks the theme before the page draws (a saved choice, else the device setting), and `lib/theme.ts` runs the sun/moon button. Any new colour must be a variable with both a light and a dark value. Things on photos (pills, floating buttons, placeholder tints) keep fixed colours. `@media print` resets everything to light, so the PDF never prints dark.
 - Serif (`--serif`) for headings, sans (`--sans`) for everything else. No emoji, no gradients.
 - Touch targets ≥ 44px, real `<button>`/`<a>`/`<label>`, text contrast ≥ 4.5:1.
 - Max 4 photos per recipe (`MAX_PHOTOS`).

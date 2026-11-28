@@ -15,9 +15,40 @@
   --line-strong: rgba(31, 30, 29, 0.3);
   --warn-bg: #f6e3da;
   --warn-fg: #7a3519;
+  --error: #9b2c1c;
+  --btn-hover: #30302e;
+  --bar-dim: #d6d4cc;
+  --shadow: rgba(20, 20, 19, 0.12);
+  --tab-on: #ffffff;
   --sans: 'Anthropic Sans', system-ui, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
   --serif: 'Anthropic Serif', Georgia, 'Times New Roman', Times, serif;
   --radius: 16px;
+  color-scheme: light;
+}
+
+/* Dark mode: set by data-theme on <html> (index.html picks it before the page
+   draws; lib/theme.ts handles the button). Any new colour must be a variable
+   with a value here too. Print always uses the light values (see @media print). */
+:root[data-theme='dark'] {
+  --ivory: #1f1e1d;
+  --slate: #ece9e1;
+  --oat: #3a3632;
+  --g100: #262523;
+  --g150: #2e2d2a;
+  --g450: #7d7b74;
+  --g600: #a9a69d;
+  --g700: #cbc8bf;
+  --white: #2a2927;
+  --line: rgba(240, 238, 230, 0.14);
+  --line-strong: rgba(240, 238, 230, 0.28);
+  --warn-bg: #3d2a22;
+  --warn-fg: #f1b9a0;
+  --error: #f0907a;
+  --btn-hover: #d6d3ca;
+  --bar-dim: #4a4844;
+  --shadow: rgba(0, 0, 0, 0.4);
+  --tab-on: #4a4844;
+  color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -50,7 +81,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .strong { font-weight: 500; color: var(--slate); }
 .clay { color: var(--clay); }
 .warn { color: var(--clay-dark); }
-.error { margin: 0; color: #9b2c1c; font-size: 14px; }
+.error { margin: 0; color: var(--error); font-size: 14px; }
 
 /* Before the recipes load: loading, log in, or offline */
 .gate { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
@@ -74,11 +105,12 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 /* Top bar */
 .topbar { border-bottom: 0.5px solid var(--line); background: var(--ivory); position: sticky; top: 0; z-index: 10; }
 .topbar__inner { max-width: 1240px; margin: 0 auto; padding: 14px 32px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px; }
+.topbar__actions { display: flex; align-items: center; gap: 10px; }
 .brand { display: flex; align-items: center; gap: 10px; font-family: var(--serif); font-size: 24px; font-weight: 500; }
 
 .segmented { display: inline-flex; gap: 4px; padding: 4px; background: var(--g150); border-radius: 999px; align-self: flex-start; }
 .segmented button { min-height: 40px; padding: 0 18px; border: 0; border-radius: 999px; background: transparent; cursor: pointer; font-size: 15px; display: inline-flex; align-items: center; gap: 8px; }
-.segmented button.is-on { background: var(--white); box-shadow: 0 1px 2px rgba(20, 20, 19, 0.12); }
+.segmented button.is-on { background: var(--tab-on); box-shadow: 0 1px 2px var(--shadow); }
 .count { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px; background: var(--slate); color: var(--ivory); font-size: 12px; display: inline-flex; align-items: center; justify-content: center; }
 
 /* Buttons */
@@ -86,14 +118,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .btn:hover { background: var(--g100); }
 .btn:disabled { opacity: 0.6; cursor: progress; }
 .btn--dark { background: var(--slate); color: var(--ivory); border-color: var(--slate); }
-.btn--dark:hover { background: #30302e; color: var(--ivory); }
+.btn--dark:hover { background: var(--btn-hover); color: var(--ivory); }
 .btn--lg { min-height: 48px; padding: 0 20px; font-size: 15px; }
 .link-btn { align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: none; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .btn--block { width: 100%; }
 .btn--soft { min-height: 44px; border-radius: 12px; font-size: 15px; white-space: normal; text-align: left; }
 .btn--quiet { border-color: transparent; background: transparent; color: var(--g600); }
 .icon-btn { width: 44px; height: 44px; flex: 0 0 auto; border-radius: 50%; border: 0.5px solid var(--line-strong); background: var(--white); cursor: pointer; display: inline-flex; align-items: center; justify-content: center; color: var(--slate); }
-.icon-btn--float { position: absolute; top: 16px; right: 16px; border: 0; background: rgba(255, 255, 255, 0.92); }
+/* Floats on a photo, so it stays light with dark text in both themes */
+.icon-btn--float { position: absolute; top: 16px; right: 16px; border: 0; background: rgba(255, 255, 255, 0.92); color: #141413; }
 .icon-btn--tiny { position: absolute; top: 4px; right: 4px; width: 28px; height: 28px; }
 .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--clay); flex: 0 0 auto; }
 
@@ -114,7 +147,8 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 
 /* Photos */
 .photo { display: block; width: 100%; height: 100%; object-fit: cover; }
-.photo--empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: var(--g700); font-size: 12px; }
+/* Placeholder tints are pastel in both themes, so the text stays dark */
+.photo--empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; color: #3d3d3a; font-size: 12px; }
 
 /* Cards */
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 24px; }
@@ -122,8 +156,9 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .card__open { display: flex; flex-direction: column; flex: 1; padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; }
 .card__media { position: relative; aspect-ratio: 4 / 3; width: 100%; overflow: hidden; }
 .pill { padding: 3px 10px; border-radius: 999px; font-size: 12px; display: inline-flex; align-items: center; gap: 5px; }
-.pill--light { background: rgba(255, 255, 255, 0.92); }
-.pill--dark { background: rgba(20, 20, 19, 0.78); color: var(--ivory); }
+/* Pills sit on photos, so they keep fixed colours in both themes */
+.pill--light { background: rgba(255, 255, 255, 0.92); color: #141413; }
+.pill--dark { background: rgba(20, 20, 19, 0.78); color: #faf9f5; }
 .pill--warn { background: var(--warn-bg); color: var(--warn-fg); font-size: 13px; padding: 4px 12px; }
 .card__source { position: absolute; top: 12px; left: 12px; }
 .card__week { position: absolute; top: 12px; right: 12px; }
@@ -173,7 +208,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .shop-bar__text { flex: 1 1 240px; min-width: 0; }
 .shop-bar p { margin: 0; }
 .shop-bar__count { font-size: 15px; }
-.shop-bar__left { font-size: 13px; color: #d6d4cc; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.shop-bar__left { font-size: 13px; color: var(--bar-dim); overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
 .shop-bar .btn { background: var(--ivory); color: var(--slate); border-color: transparent; }
 .page--with-bar { padding-bottom: 160px; }
 .shop__search { max-width: none; margin: 0 0 16px; }
@@ -198,7 +233,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .phone__title { margin: 0 0 4px; font-size: 22px; font-weight: 600; line-height: 1.2; }
 .phone__heading { margin: 18px 0 4px; font-size: 17px; font-weight: 600; }
 .phone__meal { margin: 0; padding: 3px 0; font-size: 14px; line-height: 1.35; }
-.phone__item { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; border-bottom: 0.5px solid rgba(31, 30, 29, 0.12); font-size: 14px; line-height: 1.35; }
+.phone__item { display: flex; align-items: flex-start; gap: 10px; padding: 7px 0; border-bottom: 0.5px solid var(--line); font-size: 14px; line-height: 1.35; }
 .phone__aisle { margin: 14px 0 2px; font-size: 14px; font-weight: 600; }
 .phone__circle { width: 18px; height: 18px; flex: 0 0 auto; margin-top: 1px; border-radius: 50%; border: 1.5px solid var(--g450); }
 
@@ -230,7 +265,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   .topbar__inner, .page { padding-left: 18px; padding-right: 18px; }
   .topbar { position: static; }
   .topbar__inner > .segmented { order: 3; }
-  .topbar__inner > .btn { min-height: 44px; padding: 0 14px; font-size: 14px; }
+  .topbar__actions .btn { min-height: 44px; padding: 0 14px; font-size: 14px; }
   .page { padding-top: 32px; }
   .dialog { padding: 22px; border-radius: 16px; }
   .detail__body { padding: 20px; }
@@ -242,6 +277,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
    tight spacing, so a week's shopping usually fits on one A4 page. */
 @page { size: A4; margin: 10mm; }
 @media print {
+  /* The PDF is always light, even when printed from dark mode */
+  :root[data-theme='dark'] {
+    --ivory: #faf9f5; --slate: #141413; --oat: #e3dacc;
+    --g100: #f5f4ed; --g150: #f0eee6; --g450: #9c9a92; --g600: #5e5d59; --g700: #3d3d3a;
+    --white: #ffffff; --line: rgba(31, 30, 29, 0.15); --line-strong: rgba(31, 30, 29, 0.3);
+    --warn-bg: #f6e3da; --warn-fg: #7a3519; --error: #9b2c1c; --btn-hover: #30302e; --bar-dim: #d6d4cc;
+    --shadow: rgba(20, 20, 19, 0.12);
+    color-scheme: light;
+  }
   .no-print { display: none !important; }
   body { background: #fff; font-size: 9pt; line-height: 1.25; }
   .page { padding: 0; max-width: none; }
