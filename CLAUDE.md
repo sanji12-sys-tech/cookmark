@@ -4,13 +4,16 @@ Personal recipe app: save recipes from YouTube (Facebook/Instagram import was re
 The owner is learning to code; explain changes in plain language and keep commits small with clear messages.
 
 ## Commands
-- `npm run dev`: Vite web app (5173) + import server (8787) together; Vite proxies `/api` to the server
+- `npm run dev`: Vite web app (5173) + server (8787) together; Vite proxies `/api` to the server
 - `npm run build`: typecheck (`tsc -b`) + production build. Run it before committing.
+- `npm start`: the server alone; it also serves `dist/` (this is what Render runs).
 
 ## Stack
 - React 18 + TypeScript + Vite, plain CSS in `src/styles.css` (no CSS framework)
-- Data lives in the browser via `idb-keyval` (`src/lib/store.ts`, key `cookmark:v1`). If you change the `Recipe` shape in `src/types.ts`, migrate old saved data in the store's load step.
-- `server/` is Express run with `tsx`. `/api/import` gathers page info (`sources.ts`) then asks Claude (`extract.ts`, `@anthropic-ai/sdk`). The key comes from `.env` (`ANTHROPIC_API_KEY`) and must never be sent to the browser or committed.
+- Live site: Render free web service (`render.yaml`), auto-deploys on every push to `main`. Database: Neon Postgres via `DATABASE_URL`. The free service sleeps after ~15 min idle; the first visit then takes up to a minute.
+- Data lives on the server (`server/store.ts`): Postgres when `DATABASE_URL` is set (tables are created on start), else JSON + photo files in `data/` (gitignored). Photos are stored apart from recipes and served at `/api/photos/<id>`; data-URL photos are converted on save. `src/lib/store.ts` talks to `/api/*` and keeps the old IndexedDB data (`cookmark:v1`) only to offer "Move my recipes online". If you change the `Recipe` shape in `src/types.ts`, migrate saved recipes when loading.
+- Login: one password in `APP_PASSWORD` (`server/auth.ts`), with a signed cookie that lasts a year. No `APP_PASSWORD` means no login (local dev).
+- `server/` is Express run with `tsx`. `/api/import` gathers page info (`sources.ts`) then asks Claude (`extract.ts`, `@anthropic-ai/sdk`). Secrets (`ANTHROPIC_API_KEY`, `APP_PASSWORD`, `DATABASE_URL`) come from `.env` locally or Render's environment settings. They must never be sent to the browser or committed.
 
 ## Design rules (Anthropic-style)
 - Colours: ivory `#FAF9F5` page, white cards, slate `#141413` text and primary buttons, clay `#D97757` as the one accent (icons, focus rings; never as text on white). Warm greys only.

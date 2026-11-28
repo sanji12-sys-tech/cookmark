@@ -8,13 +8,19 @@ import { RecipeDetail } from './components/RecipeDetail';
 import { AddRecipe } from './components/AddRecipe';
 import { NotesModal } from './components/NotesModal';
 import { Modal } from './components/Modal';
+import { Gate } from './components/Gate';
 import { RecipeForm } from './components/RecipeForm';
 import { IconBowl, IconClose, IconPlus } from './components/Icons';
 
 type View = 'library' | 'week';
 
 export default function App() {
-  const { recipes, week, addRecipe, updateRecipe, deleteRecipe, toggleWeek } = useCookmark();
+  const {
+    status, recipes, week, error, clearError, oldRecipes, moveOldRecipes, skipOldRecipes, login, retry,
+    addRecipe, updateRecipe, deleteRecipe, toggleWeek
+  } = useCookmark();
+  const [moving, setMoving] = useState(false);
+  const [moveError, setMoveError] = useState('');
   const [view, setView] = useState<View>('library');
   const [openId, setOpenId] = useState<string | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
@@ -31,6 +37,19 @@ export default function App() {
 
   const open = openId ? byId.get(openId) : undefined;
   const editing = editId ? byId.get(editId) : undefined;
+
+  if (status !== 'ready') return <Gate status={status} onLogin={login} onRetry={retry} />;
+
+  const moveOld = async () => {
+    setMoving(true);
+    setMoveError('');
+    try {
+      await moveOldRecipes();
+    } catch {
+      setMoveError('Some recipes didn’t move. Check your connection and try again.');
+    }
+    setMoving(false);
+  };
 
   return (
     <div className="app">
@@ -54,6 +73,31 @@ export default function App() {
           </button>
         </div>
       </header>
+
+      {error && (
+        <div className="banner no-print" role="alert">
+          <p>{error}</p>
+          <button type="button" className="btn" onClick={clearError}>
+            OK
+          </button>
+        </div>
+      )}
+
+      {oldRecipes.length > 0 && (
+        <div className="banner no-print" role="status">
+          <p>
+            This browser still has {oldRecipes.length} {oldRecipes.length === 1 ? 'recipe' : 'recipes'} saved from before Cookmark went online. Move{' '}
+            {oldRecipes.length === 1 ? 'it' : 'them'} so your phone sees {oldRecipes.length === 1 ? 'it' : 'them'} too?
+            {moveError && <span className="error"> {moveError}</span>}
+          </p>
+          <button type="button" className="btn btn--dark" onClick={moveOld} disabled={moving}>
+            {moving ? 'Moving…' : 'Move my recipes online'}
+          </button>
+          <button type="button" className="btn" onClick={skipOldRecipes} disabled={moving}>
+            No thanks
+          </button>
+        </div>
+      )}
 
       {view === 'library' ? (
         <Library recipes={recipes} week={week} weekSummary={weekSummary} onOpen={setOpenId} onToggleWeek={toggleWeek} onGoWeek={() => setView('week')} />

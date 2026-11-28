@@ -2,5 +2,7 @@ node_modules
 dist
 .env
 .env.local
+# Recipes and photos saved while running on your laptop
+data
 *.log
 .DS_Store

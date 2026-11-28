@@ -3,18 +3,105 @@ import express from 'express';
 import { gatherLink } from './sources';
 import { extractRecipe } from './extract';
 import { fetchImage, findDish, toDataUrl, type CropBox, type FetchedImage } from './photo';
+import { openStore, storePhotos } from './store';
+import { isLoggedIn, login, loginRequired, requireLogin } from './auth';
+import type { Recipe } from '../src/types';
+import { join } from 'node:path';
+import { existsSync } from 'node:fs';
 
-// Small helper server for "Paste a link". The browser can't read YouTube
-// pages itself, and the API key must stay off the page.
+// Cookmark's server: saves your recipes so every device sees the same ones,
+// reads YouTube links for "Paste a link" (the browser can't, and the API key
+// must stay off the page), and online also serves the website itself.
 
 const app = express();
-app.use(express.json({ limit: '100kb' }));
+// Big enough for a recipe with 4 photos sent as data URLs.
+app.use(express.json({ limit: '20mb' }));
+// Online the app sits behind Render's proxy; this makes req.ip the real address.
+app.set('trust proxy', 1);
 
 const PORT = Number(process.env.PORT) || 8787;
 const MODEL = process.env.COOKMARK_MODEL || 'claude-sonnet-5-5';
+const store = openStore();
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, ai: !!process.env.ANTHROPIC_API_KEY, model: MODEL });
+});
+
+// Logging in. Everything else under /api needs it.
+app.get('/api/session', (req, res) => res.json({ loggedIn: isLoggedIn(req), loginRequired: loginRequired() }));
+app.post('/api/login', login);
+app.use('/api', requireLogin);
+
+// Your recipes and week plan.
+app.get('/api/data', async (_req, res, next) => {
+  try {
+    res.json(await store.load());
+  } catch (e) {
+    next(e);
+  }
+});
+
+app.put('/api/recipes/:id', async (req, res, next) => {
+  try {
+    const r = req.body as Recipe;
+    if (!r || r.id !== req.params.id || !Array.isArray(r.photos) || !Array.isArray(r.ingredients)) {
+      res.status(400).json({ error: 'That recipe looks incomplete.' });
+      return;
+    }
+    const saved = await storePhotos(store, r);
+    await store.saveRecipe(saved);
+    await store.cleanPhotos();
+    res.json(saved);
+  } catch (e) {
+    next(e);
+  }
+});
+
+app.delete('/api/recipes/:id', async (req, res, next) => {
+  try {
+    await store.deleteRecipe(req.params.id);
+    await store.cleanPhotos();
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+
+app.put('/api/week', async (req, res, next) => {
+  try {
+    const ids = req.body;
+    if (!Array.isArray(ids) || !ids.every((x) => typeof x === 'string')) {
+      res.status(400).json({ error: 'The week should be a list of recipe ids.' });
+      return;
+    }
+    await store.saveWeek(ids);
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+
+app.post('/api/setup-done', async (_req, res, next) => {
+  try {
+    await store.markSetUp();
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+
+app.get('/api/photos/:id', async (req, res, next) => {
+  try {
+    const p = await store.getPhoto(req.params.id);
+    if (!p) {
+      res.status(404).end();
+      return;
+    }
+    // A photo never changes once saved (edits make a new one), so browsers can keep it.
+    res.set('Cache-Control', 'private, max-age=31536000, immutable').type(p.mime).send(p.bytes);
+  } catch (e) {
+    next(e);
+  }
 });
 
 app.post('/api/import', async (req, res) => {
@@ -97,6 +184,25 @@ app.post('/api/import', async (req, res) => {
   res.json(draft);
 });
 
+// Unknown /api paths get a clear 404 instead of the web page.
+app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found' }));
+
+// Errors: log the details here, send the browser a plain message.
+app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  console.error(err);
+  res.status(500).json({ error: 'Something went wrong saving that. Try again in a moment.' });
+});
+
+// Online (after `npm run build`), this server also serves the website itself.
+const dist = join(process.cwd(), 'dist');
+if (existsSync(join(dist, 'index.html'))) {
+  app.use(express.static(dist, { index: false }));
+  app.get('*', (_req, res) => res.sendFile(join(dist, 'index.html')));
+}
+
 app.listen(PORT, () => {
-  console.log(`Cookmark import server on http://localhost:${PORT} (AI ${process.env.ANTHROPIC_API_KEY ? 'on' : 'off: add ANTHROPIC_API_KEY to .env'})`);
+  console.log(
+    `Cookmark server on http://localhost:${PORT} (AI ${process.env.ANTHROPIC_API_KEY ? 'on' : 'off: add ANTHROPIC_API_KEY to .env'}, ` +
+      `saving to ${process.env.DATABASE_URL ? 'the database' : 'the data folder'}, login ${loginRequired() ? 'on' : 'off'})`
+  );
 });

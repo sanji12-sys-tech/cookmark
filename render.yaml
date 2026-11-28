@@ -1,0 +1,26 @@
+# Render setup for Cookmark (render.com, "New > Blueprint").
+# One free web service: it builds the website and runs server/index.ts, which
+# serves the site and the API. Recipes are saved in the database at DATABASE_URL.
+services:
+  - type: web
+    name: cookmark
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: COOKMARK_MODEL
+        value: claude-sonnet-5-5
+      # Signs the login cookie; Render makes up a random one.
+      - key: SESSION_SECRET
+        generateValue: true
+      # You type these three in when you create the service:
+      - key: APP_PASSWORD
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false

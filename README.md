@@ -7,7 +7,21 @@ Save the recipes you find on YouTube, plan the week, and take one shopping list 
 - **This week**: your meals plus a combined shopping list, grouped by supermarket aisle, that shows what each ingredient is for. Export it as a PDF, or email it to yourself as a file to open in Apple Notes.
 - **Paste a link**: AI reads a YouTube link and fills in the name, creator, time, servings, photos, ingredients, nutrition and allergens. You check the result before saving.
 
-Your recipes are saved in your browser (IndexedDB), so they stay put between visits on the same browser.
+Your recipes are saved on Cookmark's server, so your laptop and phone see the same ones. Online, the site is password-protected and saves to a database. On your laptop (`npm run dev`), it saves to the `data/` folder.
+
+## Put it online (free)
+
+Cookmark runs on [Render](https://render.com) (the website and server) with a [Neon](https://neon.com) database (your recipes and photos). Both have free plans, and you can sign in to both with GitHub.
+
+1. **Neon:** create a project, then copy its **connection string** (starts with `postgresql://`).
+2. **Render:** choose **New → Blueprint**, pick this GitHub repo, and fill in:
+   - `APP_PASSWORD`: the password you'll log in with
+   - `ANTHROPIC_API_KEY`: your key from `.env`
+   - `DATABASE_URL`: the Neon connection string
+3. Wait for the deploy to finish, open the `onrender.com` address it shows, and log in.
+4. On your laptop's browser, click **Move my recipes online** to bring over the recipes saved there before.
+
+Every `git push` to `main` updates the site automatically. On the free plan the site sleeps after 15 minutes without visits, so the first visit after that takes up to a minute.
 
 ## Run it on your PC (Windows)
 
@@ -53,14 +67,16 @@ Nutrition and allergens are AI estimates, so always check labels when allergies 
 src/
   App.tsx                 screens + state wiring
   components/             Library, RecipeCard, RecipeDetail, WeekView, NotesModal, AddRecipe, RecipeForm
-  lib/store.ts            saving to the browser (IndexedDB)
+  lib/store.ts            loading and saving through the server
   lib/shopping.ts         combined shopping list + Apple Notes text
   lib/aisles.ts           which supermarket aisle each ingredient is in
   lib/recipe.ts           formatting, tags, nutrition tiles
   data/seed.ts            sample recipes for first run
   styles.css              the look: ivory, slate, clay, serif headings
 server/
-  index.ts                /api/import endpoint
+  index.ts                the API (recipes, photos, login, import) + serves the site
+  store.ts                saving to the database (online) or data/ (laptop)
+  auth.ts                 the password login
   sources.ts              reads YouTube pages
   extract.ts              asks Claude to turn the page into a recipe
 ```
@@ -68,5 +84,4 @@ server/
 ## Ideas for next
 
 - Assign meals to days (Mon–Sun)
-- Sync between phone and PC (e.g. Supabase or Firebase), so the list is on your phone without exporting
 - Install it on your iPhone home screen (PWA)
