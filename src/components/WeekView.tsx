@@ -1,9 +1,10 @@
+import { useState } from 'react';
 import type { Recipe } from '../types';
 import { useTicks } from '../lib/ticks';
 import { metaLine, tintFor } from '../lib/recipe';
 import { amountText, groupByAisle, type ShoppingItem } from '../lib/shopping';
 import { Photo } from './Photo';
-import { IconCart, IconChecklist, IconClose, IconPdf, IconPlay, IconPlus } from './Icons';
+import { IconCart, IconChecklist, IconClose, IconPdf, IconPlay, IconPlus, IconSearch } from './Icons';
 
 interface Props {
   recipes: Recipe[];
@@ -19,6 +20,12 @@ export function WeekView({ recipes, shopping, summary, onOpen, onRemove, onBrows
   const { ticked, setTick, clearTicks } = useTicks();
   // Only ticks for items on this week's list count (old ones are ignored).
   const tickedCount = shopping.filter((s) => ticked[s.key]).length;
+
+  // Search by ingredient name, to check an amount quickly in the shop.
+  // (Not dish names: "garlic" would then list everything in Garlic Butter Salmon.)
+  const [query, setQuery] = useState('');
+  const q = query.trim().toLowerCase();
+  const visible = q ? shopping.filter((s) => s.name.toLowerCase().includes(q)) : shopping;
 
   const confirmClear = () => {
     if (window.confirm('Untick everything and start a fresh shop?')) clearTicks();
@@ -100,8 +107,14 @@ export function WeekView({ recipes, shopping, summary, onOpen, onRemove, onBrows
               )}
             </div>
             <p className="small muted shop__sub">{shopping.length} items, grouped by supermarket aisle</p>
+            <label className="search shop__search no-print">
+              <IconSearch size={18} />
+              <span className="sr-only">Search the shopping list</span>
+              <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search an ingredient, e.g. garlic" />
+            </label>
+            {visible.length === 0 && <p className="muted shop__none">No ingredients match “{query.trim()}”.</p>}
             <div className="shop__groups">
-              {groupByAisle(shopping).map((g) => (
+              {groupByAisle(visible).map((g) => (
                 <section key={g.aisle} className="shop__group" aria-label={g.aisle}>
                   <h3 className="shop__aisle">{g.aisle}</h3>
                   <ul className="shop__list">
