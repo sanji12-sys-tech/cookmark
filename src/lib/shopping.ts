@@ -1,5 +1,5 @@
 import type { Recipe } from '../types';
-import { tintFor } from './recipe';
+import { metaLine, tintFor } from './recipe';
 import { AISLES, aisleOf, type Aisle } from './aisles';
 import { ingredientKey, notBought, splitIngredient } from './ingredients';
 
@@ -65,19 +65,16 @@ export function groupByAisle(items: ShoppingItem[]): AisleGroup[] {
   return AISLES.map((aisle) => ({ aisle, items: items.filter((i) => i.aisle === aisle) })).filter((g) => g.items.length > 0);
 }
 
+export const NOTE_TITLE = 'Grocery list for this week';
+
 /**
- * The list for Apple Notes: a short "Groceries" title line (Notes makes the
- * first line the note's title), then plain lines at normal text size, one
- * ingredient per line under each aisle, so Notes' checklist button turns
- * each line into a tick box.
- *
- * "md" writes the same list as Markdown ("- [ ]" lines, bold aisle names,
- * no big # headings), in case Notes turns those into tick boxes by itself.
+ * The note for Apple Notes, as Markdown, laid out like the PDF: a title, the
+ * week's meals, then the shopping list by aisle with "- [ ]" tick boxes.
+ * Only the title and the two section names are headings; aisle names are
+ * bold and items are normal-size text.
  */
-export function checklistText(items: ShoppingItem[], format: 'txt' | 'md' = 'txt'): string {
-  const md = format === 'md';
-  const sections = groupByAisle(items).map((g) =>
-    [md ? `**${g.aisle}**` : g.aisle, ...g.items.map((i) => `${md ? '- [ ] ' : ''}${i.name} — ${i.forLine}`)].join('\n')
-  );
-  return 'Groceries\n\n' + sections.join('\n\n') + '\n';
+export function notesMarkdown(items: ShoppingItem[], meals: Recipe[], summary: string): string {
+  const mealLines = meals.map((r) => `- ${r.title} · ${metaLine(r)}`);
+  const aisles = groupByAisle(items).map((g) => [`**${g.aisle}**`, ...g.items.map((i) => `- [ ] ${i.name} — ${i.forLine}`)].join('\n'));
+  return [`# ${NOTE_TITLE}`, summary, '', '## Meals', ...mealLines, '', '## Shopping list', aisles.join('\n\n'), ''].join('\n');
 }

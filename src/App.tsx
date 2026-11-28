@@ -164,7 +164,7 @@ export default function App() {
         />
       )}
 
-      {notesOpen && <NotesModal items={shopping} mealCount={n} onClose={() => setNotesOpen(false)} />}
+      {notesOpen && <NotesModal items={shopping} meals={weekRecipes} summary={weekSummary} onClose={() => setNotesOpen(false)} />}
     </div>
   );
 }

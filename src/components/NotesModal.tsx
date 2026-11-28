@@ -1,19 +1,18 @@
 import { useState } from 'react';
-import { checklistText, groupByAisle, type ShoppingItem } from '../lib/shopping';
+import type { Recipe } from '../types';
+import { metaLine } from '../lib/recipe';
+import { groupByAisle, notesMarkdown, NOTE_TITLE, type ShoppingItem } from '../lib/shopping';
 import { Modal } from './Modal';
 import { IconClose, IconShare } from './Icons';
 
 interface Props {
   items: ShoppingItem[];
-  mealCount: number;
+  meals: Recipe[];
+  summary: string;
   onClose: () => void;
 }
 
-/** The shopping list as a file to attach to an email: Groceries.txt (or .md). */
-function listFile(items: ShoppingItem[], format: 'txt' | 'md'): File {
-  const type = format === 'md' ? 'text/markdown' : 'text/plain';
-  return new File([checklistText(items, format)], `Groceries.${format}`, { type: `${type};charset=utf-8` });
-}
+const FILE_NAME = 'Grocery list.md';
 
 /** Saves a file to the device's Downloads, for when sharing files isn't available. */
 function download(file: File) {
@@ -25,88 +24,84 @@ function download(file: File) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function NotesModal({ items, mealCount, onClose }: Props) {
+export function NotesModal({ items, meals, summary, onClose }: Props) {
   const [status, setStatus] = useState('');
-  const text = checklistText(items);
+  const markdown = notesMarkdown(items, meals, summary);
 
-  /** Opens the share sheet with the list attached; pick Mail. Falls back to download + a new email. */
-  const sendByEmail = async (format: 'txt' | 'md') => {
-    const file = listFile(items, format);
+  /** Opens the share sheet with the Markdown note; pick Notes. Falls back to a download. */
+  const send = async () => {
+    // Plain "text/plain" on purpose: iPhone Safari won't share files labelled
+    // text/markdown or with a charset, and then only a download happened.
+    const file = new File([markdown], FILE_NAME, { type: 'text/plain' });
     if (navigator.canShare?.({ files: [file] })) {
       try {
-        await navigator.share({ files: [file], title: 'Groceries' });
+        await navigator.share({ files: [file] });
         setStatus('');
         return;
       } catch (e) {
         // AbortError means the share sheet was closed; nothing to do.
         if (e instanceof DOMException && e.name === 'AbortError') return;
-        // Some browsers (e.g. on Windows) say they can share files but then
-        // refuse; fall through to the download + email route instead.
+        // Some browsers say they can share files but then refuse: download instead.
       }
     }
-    emailWithDownload(file);
-  };
-
-  /** Saves the file to Downloads and starts a new email, so it only needs attaching. */
-  const emailWithDownload = (file: File) => {
     download(file);
-    // Kept short on purpose: long mailto links can fail on Windows. The list is in the file.
-    const body = `My shopping list is attached (${file.name}).\n\nOn iPhone: tap the attachment, then Share, then Notes.`;
-    window.location.href = `mailto:?subject=${encodeURIComponent('Groceries')}&body=${encodeURIComponent(body)}`;
-    setStatus(
-      `Saved ${file.name} to your Downloads and opened a new email. Attach the file from Downloads, then send it to yourself. If no email opened, use Copy list instead.`
-    );
+    setStatus(`Saved “${FILE_NAME}” to your Downloads. AirDrop or email it to your iPhone, then open it in Notes.`);
   };
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(markdown);
       setStatus('Copied. Paste it into a new note.');
     } catch {
-      setStatus("Couldn't copy here. Select the list on the right and copy it.");
+      setStatus("Couldn't copy here. Use Send to Apple Notes instead.");
     }
   };
 
   return (
-    <Modal label="Send to email for Apple Notes" onClose={onClose} width={840}>
+    <Modal label="Send to Apple Notes" onClose={onClose} width={840}>
       <div className="notes">
         <div className="notes__text">
           <div className="row between gap">
-            <h2 className="title title--sm">Send to email for Apple Notes</h2>
+            <h2 className="title title--sm">Send to Apple Notes</h2>
             <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
               <IconClose size={18} />
             </button>
           </div>
-          <p className="body-dim">Your list goes as a file attached to an email, grouped by aisle, with what each ingredient is for. It comes out at normal text size in Notes.</p>
+          <p className="body-dim">
+            Your note gets a title, this week’s meals, and the shopping list by aisle with tick boxes, like the PDF. It saves as a Markdown file (.md), which Notes opens with its formatting.
+          </p>
           <ol className="steps">
             <li>
-              Tap <strong className="strong">Email the list</strong>, choose <strong className="strong">Mail</strong> and send it to yourself.
+              On your iPhone, tap <strong className="strong">Send to Apple Notes</strong>.
             </li>
             <li>
-              On your iPhone, open the email, tap <strong className="strong">Groceries.txt</strong>, then Share, then <strong className="strong">Notes</strong>.
+              In the share sheet, choose <strong className="strong">Notes</strong>, then tap <strong className="strong">Save</strong>. Choose Mail instead to email it.
             </li>
-            <li>In the note, select the list and tap the checklist button once. Every line becomes a tick box.</li>
           </ol>
           <div className="row wrap gap">
-            <button type="button" className="btn btn--dark btn--lg" onClick={() => sendByEmail('txt')}>
+            <button type="button" className="btn btn--dark btn--lg" onClick={send}>
               <IconShare />
-              Email the list
+              Send to Apple Notes
             </button>
             <button type="button" className="btn btn--lg" onClick={copy}>
               Copy list
             </button>
           </div>
-          <button type="button" className="link-btn small muted" onClick={() => sendByEmail('md')}>
-            Try the Markdown version (.md) instead
-          </button>
           <p className="small muted" role="status">
             {status}
           </p>
         </div>
-        <div className="phone" aria-label="Preview of the list">
+        <div className="phone" aria-label="Preview of the note">
           <div className="phone__screen">
-            <p className="small muted">{mealCount} meals</p>
-            <p className="phone__title">Groceries</p>
+            <p className="phone__title">{NOTE_TITLE}</p>
+            <p className="small muted">{summary}</p>
+            <p className="phone__heading">Meals</p>
+            {meals.map((r) => (
+              <p key={r.id} className="phone__meal">
+                {r.title} <span className="muted">· {metaLine(r)}</span>
+              </p>
+            ))}
+            <p className="phone__heading">Shopping list</p>
             {groupByAisle(items).map((g) => (
               <div key={g.aisle}>
                 <p className="phone__aisle">{g.aisle}</p>
