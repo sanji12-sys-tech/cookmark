@@ -52,7 +52,8 @@ export async function extractRecipe(info: LinkInfo, apiKey: string, model: strin
 
   const msg = await client.messages.create({
     model,
-    max_tokens: 2000,
+    // The model thinks before answering; leave room for that plus the JSON.
+    max_tokens: 16000,
     system: SYSTEM,
     messages: [{ role: 'user', content: user }]
   });
