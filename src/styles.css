@@ -167,6 +167,15 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .shop__groups { display: flex; flex-direction: column; gap: 20px; }
 .shop__aisle { margin: 0 0 6px; font-size: 13px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--g600); }
 .shop__list { list-style: none; margin: 0; padding: 0; }
+/* Live summary bar, fixed to the bottom once half the list is ticked */
+.shop-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: var(--slate); color: var(--ivory); padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); }
+.shop-bar__inner { max-width: 1240px; margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.shop-bar__text { flex: 1 1 240px; min-width: 0; }
+.shop-bar p { margin: 0; }
+.shop-bar__count { font-size: 15px; }
+.shop-bar__left { font-size: 13px; color: #d6d4cc; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
+.shop-bar .btn { background: var(--ivory); color: var(--slate); border-color: transparent; }
+.page--with-bar { padding-bottom: 160px; }
 .shop__search { max-width: none; margin: 0 0 16px; }
 /* 16px stops iPhone Safari zooming in when you tap the box */
 .shop__search input { font-size: 16px; }

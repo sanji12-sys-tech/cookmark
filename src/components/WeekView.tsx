@@ -25,14 +25,22 @@ export function WeekView({ recipes, shopping, summary, onOpen, onRemove, onBrows
   // (Not dish names: "garlic" would then list everything in Garlic Butter Salmon.)
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
-  const visible = q ? shopping.filter((s) => s.name.toLowerCase().includes(q)) : shopping;
+
+  // Live summary: shows up once half the list is ticked, so you can spot
+  // anything you missed before leaving the shop.
+  const [leftOnly, setLeftOnly] = useState(false);
+  const left = shopping.filter((s) => !ticked[s.key]);
+  const showBar = shopping.length > 0 && tickedCount * 2 >= shopping.length;
+  const onlyLeft = leftOnly && showBar;
+
+  const visible = shopping.filter((s) => (!q || s.name.toLowerCase().includes(q)) && (!onlyLeft || !ticked[s.key]));
 
   const confirmClear = () => {
     if (window.confirm('Untick everything and start a fresh shop?')) clearTicks();
   };
 
   return (
-    <main className="page">
+    <main className={showBar ? 'page page--with-bar' : 'page'}>
       <section className="page__head">
         <div>
           <p className="small muted">Meal plan</p>
@@ -112,7 +120,9 @@ export function WeekView({ recipes, shopping, summary, onOpen, onRemove, onBrows
               <span className="sr-only">Search the shopping list</span>
               <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search an ingredient, e.g. garlic" />
             </label>
-            {visible.length === 0 && <p className="muted shop__none">No ingredients match “{query.trim()}”.</p>}
+            {visible.length === 0 && (
+              <p className="muted shop__none">{q ? `No ingredients match “${query.trim()}”.` : 'Everything is ticked.'}</p>
+            )}
             <div className="shop__groups">
               {groupByAisle(visible).map((g) => (
                 <section key={g.aisle} className="shop__group" aria-label={g.aisle}>
@@ -139,6 +149,31 @@ export function WeekView({ recipes, shopping, summary, onOpen, onRemove, onBrows
               ))}
             </div>
           </aside>
+        </div>
+      )}
+
+      {showBar && (
+        <div className="shop-bar no-print" role="status" aria-live="polite">
+          <div className="shop-bar__inner">
+            {left.length === 0 ? (
+              <p className="shop-bar__count">All {shopping.length} ticked. Nothing missed.</p>
+            ) : (
+              <>
+                <div className="shop-bar__text">
+                  <p className="shop-bar__count">
+                    {tickedCount} of {shopping.length} ticked · <strong>{left.length} left</strong>
+                  </p>
+                  <p className="shop-bar__left">
+                    {left.slice(0, 6).map((s) => s.name).join(', ')}
+                    {left.length > 6 ? ` and ${left.length - 6} more` : ''}
+                  </p>
+                </div>
+                <button type="button" className="btn" aria-pressed={leftOnly} onClick={() => setLeftOnly((v) => !v)}>
+                  {leftOnly ? 'Show everything' : 'Show only what’s left'}
+                </button>
+              </>
+            )}
+          </div>
         </div>
       )}
     </main>
