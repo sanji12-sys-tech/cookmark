@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import type { Recipe } from '../types';
+import { useTicks } from '../lib/ticks';
 import { metaLine, tintFor } from '../lib/recipe';
 import { amountText, groupByAisle, type ShoppingItem } from '../lib/shopping';
 import { Photo } from './Photo';
@@ -16,7 +16,13 @@ interface Props {
 }
 
 export function WeekView({ recipes, shopping, summary, onOpen, onRemove, onBrowse, onNotes }: Props) {
-  const [ticked, setTicked] = useState<Record<string, boolean>>({});
+  const { ticked, setTick, clearTicks } = useTicks();
+  // Only ticks for items on this week's list count (old ones are ignored).
+  const tickedCount = shopping.filter((s) => ticked[s.key]).length;
+
+  const confirmClear = () => {
+    if (window.confirm('Untick everything and start a fresh shop?')) clearTicks();
+  };
 
   return (
     <main className="page">
@@ -82,9 +88,16 @@ export function WeekView({ recipes, shopping, summary, onOpen, onRemove, onBrows
           </section>
 
           <aside aria-label="Shopping list" className="shop print-plain">
-            <div className="row gap-sm">
-              <IconCart size={20} className="clay" />
-              <h2 className="heading">Shopping list</h2>
+            <div className="row between gap-sm">
+              <div className="row gap-sm">
+                <IconCart size={20} className="clay" />
+                <h2 className="heading">Shopping list</h2>
+              </div>
+              {tickedCount > 0 && (
+                <button type="button" className="btn no-print" onClick={confirmClear}>
+                  Clear ticks
+                </button>
+              )}
             </div>
             <p className="small muted shop__sub">{shopping.length} items, grouped by supermarket aisle</p>
             <div className="shop__groups">
@@ -95,7 +108,7 @@ export function WeekView({ recipes, shopping, summary, onOpen, onRemove, onBrows
                     {g.items.map((s) => (
                       <li key={s.key}>
                         <label className={ticked[s.key] ? 'is-ticked' : ''}>
-                          <input type="checkbox" checked={!!ticked[s.key]} onChange={(e) => setTicked((t) => ({ ...t, [s.key]: e.target.checked }))} />
+                          <input type="checkbox" checked={!!ticked[s.key]} onChange={(e) => setTick(s.key, e.target.checked)} />
                           <span className="shop__text">
                             <span className="shop__name">{s.name}</span>
                             {s.uses.map((u, n) => (
