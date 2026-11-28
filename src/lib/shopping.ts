@@ -1,11 +1,20 @@
 import type { Recipe } from '../types';
 import { tintFor } from './recipe';
 import { AISLES, aisleOf, type Aisle } from './aisles';
+import { ingredientKey, notBought, splitIngredient } from './ingredients';
 
 export interface ShoppingUse {
   q: string;
+  /** What was taken out of the name when cleaning it, e.g. "to taste" or "for sauce". */
+  note: string;
   recipe: string;
   colour: string;
+}
+
+/** "1 tbsp (finely chopped)", or "Some (to taste)" when there's no amount. */
+export function amountText(u: ShoppingUse): string {
+  const q = u.q || 'Some';
+  return u.note ? `${q} (${u.note})` : q;
 }
 
 export interface ShoppingItem {
@@ -22,17 +31,22 @@ export interface AisleGroup {
   items: ShoppingItem[];
 }
 
-/** Merges ingredients across the week's recipes, keeping track of what each is for. Sorted by aisle, then name. */
+/**
+ * Merges ingredients across the week's recipes, keeping track of what each is
+ * for. Names are cleaned first (lib/ingredients.ts), so "salt, to taste" and
+ * "salt and pepper" both add to Salt. Sorted by aisle, then name.
+ */
 export function buildShoppingList(recipes: Recipe[]): ShoppingItem[] {
   const groups = new Map<string, { name: string; uses: ShoppingUse[] }>();
   for (const r of recipes) {
     for (const i of r.ingredients) {
-      const key = i.name.trim().toLowerCase();
-      if (!key) continue;
-      if (!groups.has(key)) {
-        groups.set(key, { name: i.name.charAt(0).toUpperCase() + i.name.slice(1), uses: [] });
+      if (!i.name.trim()) continue;
+      for (const clean of splitIngredient(i.name)) {
+        if (notBought(clean.name)) continue;
+        const key = ingredientKey(clean.name);
+        if (!groups.has(key)) groups.set(key, { name: clean.name, uses: [] });
+        groups.get(key)!.uses.push({ q: i.q.trim(), note: clean.note, recipe: r.title, colour: tintFor(r.id) });
       }
-      groups.get(key)!.uses.push({ q: i.q || 'Some', recipe: r.title, colour: tintFor(r.id) });
     }
   }
   return [...groups.entries()]
@@ -40,8 +54,8 @@ export function buildShoppingList(recipes: Recipe[]): ShoppingItem[] {
       key,
       name: g.name,
       uses: g.uses,
-      forLine: g.uses.map((u) => `${u.q} for ${u.recipe}`).join(', '),
-      aisle: aisleOf(key)
+      forLine: g.uses.map((u) => `${amountText(u)} for ${u.recipe}`).join(', '),
+      aisle: aisleOf(g.name)
     }))
     .sort((a, b) => AISLES.indexOf(a.aisle) - AISLES.indexOf(b.aisle) || a.key.localeCompare(b.key));
 }

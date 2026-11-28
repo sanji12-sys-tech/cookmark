@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Recipe } from '../types';
 import { metaLine, tintFor } from '../lib/recipe';
-import { groupByAisle, type ShoppingItem } from '../lib/shopping';
+import { amountText, groupByAisle, type ShoppingItem } from '../lib/shopping';
 import { Photo } from './Photo';
 import { IconCart, IconChecklist, IconClose, IconPdf, IconPlay, IconPlus } from './Icons';
 
@@ -101,7 +101,7 @@ export function WeekView({ recipes, shopping, summary, onOpen, onRemove, onBrows
                             {s.uses.map((u, n) => (
                               <span key={n} className="shop__use">
                                 <span className="swatch" style={{ background: u.colour }} />
-                                {u.q} for {u.recipe}
+                                {amountText(u)} for {u.recipe}
                               </span>
                             ))}
                           </span>
