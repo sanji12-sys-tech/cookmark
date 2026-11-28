@@ -3,8 +3,8 @@ import express from 'express';
 import { gatherLink } from './sources';
 import { extractRecipe } from './extract';
 
-// Small helper server for "Paste a link". The browser can't read YouTube,
-// Facebook or Instagram pages itself, and the API key must stay off the page.
+// Small helper server for "Paste a link". The browser can't read YouTube
+// pages itself, and the API key must stay off the page.
 
 const app = express();
 app.use(express.json({ limit: '100kb' }));
@@ -28,6 +28,10 @@ app.post('/api/import', async (req, res) => {
   }
 
   const info = await gatherLink(parsed.toString());
+  if (!info) {
+    res.status(400).json({ error: 'Only YouTube links work for now. Paste a YouTube or YouTube Shorts link.' });
+    return;
+  }
   const warnings = [...info.notes];
   const draft = {
     title: info.title,

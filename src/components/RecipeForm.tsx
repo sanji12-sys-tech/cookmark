@@ -108,7 +108,7 @@ export function RecipeForm({ seed, submitLabel, onSave, onCancel }: Props) {
   return (
     <form className="form" onSubmit={submit}>
       <label className="field">
-        Video link (YouTube, Facebook or Instagram)
+        Video link (YouTube)
         <input type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://www.youtube.com/watch?v=…" />
       </label>
       <div className="form__row">

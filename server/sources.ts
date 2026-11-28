@@ -106,36 +106,8 @@ async function youtube(url: string, id: string): Promise<LinkInfo> {
   return info;
 }
 
-async function openGraph(url: string, source: Source): Promise<LinkInfo> {
-  const info: LinkInfo = { source, url, title: '', creator: '', photos: [], text: '', notes: [] };
-  try {
-    const html = await fetchText(url);
-    const m = metaTags(html);
-    info.title = m['og:title'] || m['twitter:title'] || (html.match(/<title>([^<]*)<\/title>/i)?.[1] ?? '');
-    info.title = decodeEntities(info.title).trim();
-    info.text = m['og:description'] || m['description'] || m['twitter:description'] || '';
-    const img = m['og:image'] || m['twitter:image'];
-    if (img) info.photos = [img];
-    // Instagram/Facebook titles often look like "Name on Instagram: ..." or "Page Name | Facebook".
-    const on = info.title.match(/^(.+?)\s+(?:on|\|)\s+(Instagram|Facebook)/i);
-    info.creator = m['og:site_name'] && !/instagram|facebook/i.test(m['og:site_name']) ? m['og:site_name'] : on?.[1] ?? '';
-    if (!info.text) info.notes.push(`${source} didn't share the caption, so AI had less to go on. Check the ingredients.`);
-  } catch (e) {
-    info.notes.push(
-      `${source} blocked the page (${e instanceof Error ? e.message : 'error'}). Fill in the details yourself, or try the YouTube version of the recipe.`
-    );
-  }
-  if (source === 'Instagram' || source === 'Facebook') {
-    info.notes.push(`${source} only shares one cover photo. Add up to 3 more yourself if you like.`);
-  }
-  return info;
-}
-
-export async function gatherLink(url: string): Promise<LinkInfo> {
-  const source = sourceOf(url);
-  if (source === 'YouTube') {
-    const id = youtubeId(url);
-    if (id) return youtube(url, id);
-  }
-  return openGraph(url, source);
+/** Only YouTube is supported for now: Facebook and Instagram block outside readers too often. */
+export async function gatherLink(url: string): Promise<LinkInfo | null> {
+  const id = sourceOf(url) === 'YouTube' ? youtubeId(url) : null;
+  return id ? youtube(url, id) : null;
 }

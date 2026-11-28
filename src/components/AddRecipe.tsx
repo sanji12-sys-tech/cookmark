@@ -3,6 +3,7 @@ import type { ImportDraft, Recipe } from '../types';
 import { Modal } from './Modal';
 import { RecipeForm, BLANK_SEED, type FormSeed } from './RecipeForm';
 import { IconClose, IconSpark } from './Icons';
+import { sourceOf } from '../lib/recipe';
 
 interface Props {
   onSave: (r: Recipe) => void;
@@ -25,6 +26,10 @@ export function AddRecipe({ onSave, onClose }: Props) {
     const link = url.trim();
     if (!/^https?:\/\//i.test(link)) {
       setError('Paste the full link, starting with https://');
+      return;
+    }
+    if (sourceOf(link) !== 'YouTube') {
+      setError('Only YouTube links work for now. Paste a YouTube or YouTube Shorts link.');
       return;
     }
     setError('');
@@ -91,7 +96,7 @@ export function AddRecipe({ onSave, onClose }: Props) {
         {mode === 'link' && step !== 'form' && (
           <>
             <label className="field">
-              Link from YouTube, Facebook or Instagram
+              YouTube link
               <span className="row wrap gap">
                 <input
                   className="grow"
@@ -99,7 +104,7 @@ export function AddRecipe({ onSave, onClose }: Props) {
                   value={url}
                   onChange={(e) => setUrl(e.target.value)}
                   onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), runImport())}
-                  placeholder="https://www.instagram.com/reel/…"
+                  placeholder="https://www.youtube.com/watch?v=…"
                   disabled={step === 'loading'}
                 />
                 <button type="button" className="btn btn--dark btn--lg" onClick={runImport} disabled={step === 'loading'}>

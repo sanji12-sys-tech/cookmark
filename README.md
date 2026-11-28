@@ -1,11 +1,11 @@
 # Cookmark
 
-Save the recipes you find on YouTube, Facebook and Instagram, plan the week, and take one shopping list to the shops.
+Save the recipes you find on YouTube, plan the week, and take one shopping list to the shops.
 
 - **Recipes**: photo cards (up to 4 photos each), search, and filters for 30 min or less, High protein, Filipino, Best with rice, Beef and Meal prep.
 - **Recipe page**: photos, ingredients, the video link, estimated nutrition per serving (calories, protein, carbs, fat, saturated fat, fibre, sugar, sodium) and allergens.
 - **This week**: your meals plus a combined shopping list that shows what each ingredient is for. Export it as a PDF, or send it to Apple Notes as a checklist.
-- **Paste a link**: AI reads a YouTube, Facebook or Instagram link and fills in the name, creator, time, servings, photos, ingredients, nutrition and allergens. You check the result before saving.
+- **Paste a link**: AI reads a YouTube link and fills in the name, creator, time, servings, photos, ingredients, nutrition and allergens. You check the result before saving.
 
 Your recipes are saved in your browser (IndexedDB), so they stay put between visits on the same browser.
 
@@ -33,15 +33,15 @@ Then open **http://localhost:5173**.
 
 Without a key, "Paste a link" still fills in the title, creator and photos, and you type the rest. `.env` is in `.gitignore`, so your key never goes to GitHub.
 
-## What each platform gives the import
+## What the import reads
+
+Only YouTube links (videos and Shorts) are supported for now. Facebook and Instagram block outside readers too often to be useful.
 
 | Platform | Title & creator | Photos | Ingredients |
 |---|---|---|---|
 | YouTube | Yes (official oEmbed) | 4 (cover + 3 video frames) | From the description; AI fills gaps |
-| Facebook | Usually | 1 cover photo | From the caption if Facebook shares it |
-| Instagram | Usually | 1 cover photo | From the caption if Instagram shares it |
 
-Facebook and Instagram sometimes block outside readers. When they do, the app tells you and you fill in the rest yourself. Nutrition and allergens are AI estimates, so always check labels when allergies matter.
+Nutrition and allergens are AI estimates, so always check labels when allergies matter.
 
 ## Project layout
 
@@ -56,7 +56,7 @@ src/
   styles.css              the look: ivory, slate, clay, serif headings
 server/
   index.ts                /api/import endpoint
-  sources.ts              reads YouTube / Facebook / Instagram pages
+  sources.ts              reads YouTube pages
   extract.ts              asks Claude to turn the page into a recipe
 ```
 

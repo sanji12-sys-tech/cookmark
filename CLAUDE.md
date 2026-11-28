@@ -1,6 +1,6 @@
 # Cookmark: notes for Claude Code
 
-Personal recipe app: save recipes from YouTube/Facebook/Instagram, plan the week, export a shopping list.
+Personal recipe app: save recipes from YouTube (Facebook/Instagram import was removed: they block readers; old saved recipes may still carry those sources), plan the week, export a shopping list.
 The owner is learning to code; explain changes in plain language and keep commits small with clear messages.
 
 ## Commands
