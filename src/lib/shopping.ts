@@ -1,5 +1,6 @@
 import type { Recipe } from '../types';
 import { tintFor } from './recipe';
+import { AISLES, aisleOf, type Aisle } from './aisles';
 
 export interface ShoppingUse {
   q: string;
@@ -13,9 +14,15 @@ export interface ShoppingItem {
   uses: ShoppingUse[];
   /** "1 head for Chicken Adobo, 4 cloves for Garlic Butter Salmon" */
   forLine: string;
+  aisle: Aisle;
 }
 
-/** Merges ingredients across the week's recipes, keeping track of what each is for. */
+export interface AisleGroup {
+  aisle: Aisle;
+  items: ShoppingItem[];
+}
+
+/** Merges ingredients across the week's recipes, keeping track of what each is for. Sorted by aisle, then name. */
 export function buildShoppingList(recipes: Recipe[]): ShoppingItem[] {
   const groups = new Map<string, { name: string; uses: ShoppingUse[] }>();
   for (const r of recipes) {
@@ -29,16 +36,23 @@ export function buildShoppingList(recipes: Recipe[]): ShoppingItem[] {
     }
   }
   return [...groups.entries()]
-    .sort(([a], [b]) => a.localeCompare(b))
     .map(([key, g]) => ({
       key,
       name: g.name,
       uses: g.uses,
-      forLine: g.uses.map((u) => `${u.q} for ${u.recipe}`).join(', ')
-    }));
+      forLine: g.uses.map((u) => `${u.q} for ${u.recipe}`).join(', '),
+      aisle: aisleOf(key)
+    }))
+    .sort((a, b) => AISLES.indexOf(a.aisle) - AISLES.indexOf(b.aisle) || a.key.localeCompare(b.key));
 }
 
-/** One ingredient per line, so Apple Notes' checklist button turns each into a tick box. */
+/** The list split into aisles, in walking order, skipping empty aisles. */
+export function groupByAisle(items: ShoppingItem[]): AisleGroup[] {
+  return AISLES.map((aisle) => ({ aisle, items: items.filter((i) => i.aisle === aisle) })).filter((g) => g.items.length > 0);
+}
+
+/** One ingredient per line under aisle headings, so Apple Notes' checklist button turns each into a tick box. */
 export function checklistText(items: ShoppingItem[]): string {
-  return 'Groceries this week\n\n' + items.map((i) => `${i.name} — ${i.forLine}`).join('\n');
+  const sections = groupByAisle(items).map((g) => [g.aisle, ...g.items.map((i) => `${i.name} — ${i.forLine}`)].join('\n'));
+  return 'Groceries this week\n\n' + sections.join('\n\n');
 }

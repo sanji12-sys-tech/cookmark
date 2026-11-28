@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { checklistText, type ShoppingItem } from '../lib/shopping';
+import { checklistText, groupByAisle, type ShoppingItem } from '../lib/shopping';
 import { Modal } from './Modal';
 import { IconClose, IconShare } from './Icons';
 
@@ -68,12 +68,17 @@ export function NotesModal({ items, mealCount, onClose }: Props) {
           <div className="phone__screen">
             <p className="small muted">{mealCount} meals</p>
             <p className="phone__title">Groceries this week</p>
-            {items.map((i) => (
-              <div key={i.key} className="phone__item">
-                <span className="phone__circle" />
-                <span>
-                  {i.name} <span className="muted">— {i.forLine}</span>
-                </span>
+            {groupByAisle(items).map((g) => (
+              <div key={g.aisle}>
+                <p className="phone__aisle">{g.aisle}</p>
+                {g.items.map((i) => (
+                  <div key={i.key} className="phone__item">
+                    <span className="phone__circle" />
+                    <span>
+                      {i.name} <span className="muted">— {i.forLine}</span>
+                    </span>
+                  </div>
+                ))}
               </div>
             ))}
           </div>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { Recipe } from '../types';
 import { metaLine, tintFor } from '../lib/recipe';
-import type { ShoppingItem } from '../lib/shopping';
+import { groupByAisle, type ShoppingItem } from '../lib/shopping';
 import { Photo } from './Photo';
 import { IconCart, IconChecklist, IconClose, IconPdf, IconPlay, IconPlus } from './Icons';
 
@@ -86,25 +86,32 @@ export function WeekView({ recipes, shopping, summary, onOpen, onRemove, onBrows
               <IconCart size={20} className="clay" />
               <h2 className="heading">Shopping list</h2>
             </div>
-            <p className="small muted shop__sub">{shopping.length} items, combined across your meals</p>
-            <ul className="shop__list">
-              {shopping.map((s) => (
-                <li key={s.key}>
-                  <label className={ticked[s.key] ? 'is-ticked' : ''}>
-                    <input type="checkbox" checked={!!ticked[s.key]} onChange={(e) => setTicked((t) => ({ ...t, [s.key]: e.target.checked }))} />
-                    <span className="shop__text">
-                      <span className="shop__name">{s.name}</span>
-                      {s.uses.map((u, n) => (
-                        <span key={n} className="shop__use">
-                          <span className="swatch" style={{ background: u.colour }} />
-                          {u.q} for {u.recipe}
-                        </span>
-                      ))}
-                    </span>
-                  </label>
-                </li>
+            <p className="small muted shop__sub">{shopping.length} items, grouped by supermarket aisle</p>
+            <div className="shop__groups">
+              {groupByAisle(shopping).map((g) => (
+                <section key={g.aisle} className="shop__group" aria-label={g.aisle}>
+                  <h3 className="shop__aisle">{g.aisle}</h3>
+                  <ul className="shop__list">
+                    {g.items.map((s) => (
+                      <li key={s.key}>
+                        <label className={ticked[s.key] ? 'is-ticked' : ''}>
+                          <input type="checkbox" checked={!!ticked[s.key]} onChange={(e) => setTicked((t) => ({ ...t, [s.key]: e.target.checked }))} />
+                          <span className="shop__text">
+                            <span className="shop__name">{s.name}</span>
+                            {s.uses.map((u, n) => (
+                              <span key={n} className="shop__use">
+                                <span className="swatch" style={{ background: u.colour }} />
+                                {u.q} for {u.recipe}
+                              </span>
+                            ))}
+                          </span>
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
               ))}
-            </ul>
+            </div>
           </aside>
         </div>
       )}
