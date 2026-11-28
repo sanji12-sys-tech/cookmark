@@ -9,10 +9,46 @@ interface Props {
   onClose: () => void;
 }
 
+/** The shopping list as a file to attach to an email: Groceries.txt (or .md). */
+function listFile(items: ShoppingItem[], format: 'txt' | 'md'): File {
+  const type = format === 'md' ? 'text/markdown' : 'text/plain';
+  return new File([checklistText(items, format)], `Groceries.${format}`, { type: `${type};charset=utf-8` });
+}
+
+/** Saves a file to the device's Downloads, for when sharing files isn't available. */
+function download(file: File) {
+  const url = URL.createObjectURL(file);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = file.name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export function NotesModal({ items, mealCount, onClose }: Props) {
   const [status, setStatus] = useState('');
   const text = checklistText(items);
-  const canShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function';
+
+  /** Opens the share sheet with the list attached; pick Mail. Falls back to download + a new email. */
+  const sendByEmail = async (format: 'txt' | 'md') => {
+    const file = listFile(items, format);
+    if (navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: 'Groceries' });
+        setStatus('');
+      } catch (e) {
+        // AbortError means the share sheet was closed; nothing to do.
+        if (!(e instanceof DOMException && e.name === 'AbortError')) setStatus("Couldn't share the file here. Try Copy list instead.");
+      }
+      return;
+    }
+    // This browser can't attach files from a web page: save the file and
+    // start an email, so it only needs attaching from Downloads.
+    download(file);
+    const body = `My shopping list is attached (${file.name}).\n\nOn iPhone: tap the attachment, then Share, then Notes.\n\n${text}`;
+    window.location.href = `mailto:?subject=${encodeURIComponent('Groceries')}&body=${encodeURIComponent(body)}`;
+    setStatus(`Saved ${file.name} to your Downloads. Attach it to the email that just opened.`);
+  };
 
   const copy = async () => {
     try {
@@ -23,51 +59,46 @@ export function NotesModal({ items, mealCount, onClose }: Props) {
     }
   };
 
-  const share = async () => {
-    if (!canShare) return copy();
-    try {
-      await navigator.share({ title: 'Groceries this week', text });
-    } catch {
-      // The user closed the share sheet; nothing to do.
-    }
-  };
-
   return (
-    <Modal label="Send shopping list to Apple Notes" onClose={onClose} width={840}>
+    <Modal label="Send to email for Apple Notes" onClose={onClose} width={840}>
       <div className="notes">
         <div className="notes__text">
           <div className="row between gap">
-            <h2 className="title title--sm">Take your list to the shops</h2>
+            <h2 className="title title--sm">Send to email for Apple Notes</h2>
             <button type="button" className="icon-btn" onClick={onClose} aria-label="Close">
               <IconClose size={18} />
             </button>
           </div>
-          <p className="body-dim">Every ingredient becomes its own line, with what it's for, so you can tick it off in Apple Notes as you shop.</p>
+          <p className="body-dim">Your list goes as a file attached to an email, grouped by aisle, with what each ingredient is for. It comes out at normal text size in Notes.</p>
           <ol className="steps">
             <li>
-              Tap <strong className="strong">Share to Notes</strong> on your iPhone and choose Notes.
+              Tap <strong className="strong">Email the list</strong>, choose <strong className="strong">Mail</strong> and send it to yourself.
             </li>
-            <li>Open the note, select the list and tap the checklist button. Every line becomes a tick box.</li>
+            <li>
+              On your iPhone, open the email, tap <strong className="strong">Groceries.txt</strong>, then Share, then <strong className="strong">Notes</strong>.
+            </li>
+            <li>In the note, select the list and tap the checklist button once. Every line becomes a tick box.</li>
           </ol>
           <div className="row wrap gap">
-            <button type="button" className="btn btn--dark btn--lg" onClick={share}>
+            <button type="button" className="btn btn--dark btn--lg" onClick={() => sendByEmail('txt')}>
               <IconShare />
-              {canShare ? 'Share to Notes' : 'Copy for Notes'}
+              Email the list
             </button>
-            {canShare && (
-              <button type="button" className="btn btn--lg" onClick={copy}>
-                Copy checklist
-              </button>
-            )}
+            <button type="button" className="btn btn--lg" onClick={copy}>
+              Copy list
+            </button>
           </div>
+          <button type="button" className="link-btn small muted" onClick={() => sendByEmail('md')}>
+            Try the Markdown version (.md) instead
+          </button>
           <p className="small muted" role="status">
             {status}
           </p>
         </div>
-        <div className="phone" aria-label="Preview of the checklist">
+        <div className="phone" aria-label="Preview of the list">
           <div className="phone__screen">
             <p className="small muted">{mealCount} meals</p>
-            <p className="phone__title">Groceries this week</p>
+            <p className="phone__title">Groceries</p>
             {groupByAisle(items).map((g) => (
               <div key={g.aisle}>
                 <p className="phone__aisle">{g.aisle}</p>

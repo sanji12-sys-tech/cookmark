@@ -19,7 +19,7 @@ The owner is learning to code; explain changes in plain language and keep commit
 - Max 4 photos per recipe (`MAX_PHOTOS`).
 
 ## Behaviour to keep
-- Shopping list items show every amount and which recipe it's for (`lib/shopping.ts`).
-- The Apple Notes export is plain text, one ingredient per line, so the user can turn it into a checklist in Notes.
+- Shopping list items show every amount and which recipe it's for (`lib/shopping.ts`), grouped by supermarket aisle (`lib/aisles.ts`).
+- "Send to email for Apple Notes" shares `Groceries.txt` as an email attachment (Web Share with files, so the phone needs `dev:phone` over https). It's plain text at normal size: a short "Groceries" title line, aisle names, then one ingredient per line, so the user can turn it into a checklist in Notes. The owner uses an iPhone only, no Mac. A `.md` variant (`- [ ]` lines) is offered to test whether Notes makes tick boxes from it.
 - "High protein" = nutrition.protein ≥ 30 g per serving, worked out from the numbers, not stored as a tag.
 - AI-imported recipes always go through the editable form before saving; show the server's `warnings`.

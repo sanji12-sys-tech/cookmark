@@ -4,7 +4,7 @@ Save the recipes you find on YouTube, plan the week, and take one shopping list 
 
 - **Recipes**: photo cards (up to 4 photos each), search, and filters for 30 min or less, High protein, Filipino, Best with rice, Beef and Meal prep.
 - **Recipe page**: photos, ingredients, the video link, estimated nutrition per serving (calories, protein, carbs, fat, saturated fat, fibre, sugar, sodium) and allergens.
-- **This week**: your meals plus a combined shopping list, grouped by supermarket aisle, that shows what each ingredient is for. Export it as a PDF, or send it to Apple Notes as a checklist.
+- **This week**: your meals plus a combined shopping list, grouped by supermarket aisle, that shows what each ingredient is for. Export it as a PDF, or email it to yourself as a file to open in Apple Notes.
 - **Paste a link**: AI reads a YouTube link and fills in the name, creator, time, servings, photos, ingredients, nutrition and allergens. You check the result before saving.
 
 Your recipes are saved in your browser (IndexedDB), so they stay put between visits on the same browser.

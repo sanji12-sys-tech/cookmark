@@ -51,8 +51,19 @@ export function groupByAisle(items: ShoppingItem[]): AisleGroup[] {
   return AISLES.map((aisle) => ({ aisle, items: items.filter((i) => i.aisle === aisle) })).filter((g) => g.items.length > 0);
 }
 
-/** One ingredient per line under aisle headings, so Apple Notes' checklist button turns each into a tick box. */
-export function checklistText(items: ShoppingItem[]): string {
-  const sections = groupByAisle(items).map((g) => [g.aisle, ...g.items.map((i) => `${i.name} — ${i.forLine}`)].join('\n'));
-  return 'Groceries this week\n\n' + sections.join('\n\n');
+/**
+ * The list for Apple Notes: a short "Groceries" title line (Notes makes the
+ * first line the note's title), then plain lines at normal text size, one
+ * ingredient per line under each aisle, so Notes' checklist button turns
+ * each line into a tick box.
+ *
+ * "md" writes the same list as Markdown ("- [ ]" lines, bold aisle names,
+ * no big # headings), in case Notes turns those into tick boxes by itself.
+ */
+export function checklistText(items: ShoppingItem[], format: 'txt' | 'md' = 'txt'): string {
+  const md = format === 'md';
+  const sections = groupByAisle(items).map((g) =>
+    [md ? `**${g.aisle}**` : g.aisle, ...g.items.map((i) => `${md ? '- [ ] ' : ''}${i.name} — ${i.forLine}`)].join('\n')
+  );
+  return 'Groceries\n\n' + sections.join('\n\n') + '\n';
 }

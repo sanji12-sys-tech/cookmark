@@ -78,6 +78,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .btn--dark { background: var(--slate); color: var(--ivory); border-color: var(--slate); }
 .btn--dark:hover { background: #30302e; color: var(--ivory); }
 .btn--lg { min-height: 48px; padding: 0 20px; font-size: 15px; }
+.link-btn { align-self: flex-start; min-height: 44px; padding: 0; border: 0; background: none; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .btn--block { width: 100%; }
 .btn--soft { min-height: 44px; border-radius: 12px; font-size: 15px; white-space: normal; text-align: left; }
 .btn--quiet { border-color: transparent; background: transparent; color: var(--g600); }

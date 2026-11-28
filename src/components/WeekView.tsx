@@ -34,7 +34,7 @@ export function WeekView({ recipes, shopping, summary, onOpen, onRemove, onBrows
             </button>
             <button type="button" className="btn btn--dark" onClick={onNotes}>
               <IconChecklist />
-              Send to Apple Notes
+              Send to email for Apple Notes
             </button>
           </div>
         )}
