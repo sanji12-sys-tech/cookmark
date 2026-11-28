@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { Recipe } from '../types';
 import { useTicks } from '../lib/ticks';
 import { metaLine, tintFor } from '../lib/recipe';
-import { amountText, groupByAisle, type ShoppingItem } from '../lib/shopping';
+import { groupByAisle, type ShoppingItem } from '../lib/shopping';
 import { AISLE_COLOURS } from '../lib/aisles';
 import type { CSSProperties } from 'react';
 import { Photo } from './Photo';
@@ -139,10 +139,10 @@ export function WeekView({ recipes, shopping, summary, onOpen, onRemove, onBrows
                           <input type="checkbox" checked={!!ticked[s.key]} onChange={(e) => setTick(s.key, e.target.checked)} />
                           <span className="shop__text">
                             <span className="shop__name">{s.name}</span>
-                            {s.uses.map((u, n) => (
+                            {s.perDish.map((d, n) => (
                               <span key={n} className="shop__use">
-                                <span className="swatch" style={{ background: u.colour }} />
-                                {amountText(u)} for {u.recipe}
+                                <span className="swatch" style={{ background: d.colour }} />
+                                {d.amounts} for {d.recipe}
                               </span>
                             ))}
                           </span>

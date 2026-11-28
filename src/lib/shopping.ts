@@ -7,8 +7,17 @@ export interface ShoppingUse {
   q: string;
   /** What was taken out of the name when cleaning it, e.g. "to taste" or "for sauce". */
   note: string;
+  recipeId: string;
   recipe: string;
   colour: string;
+}
+
+/** One dish's share of an ingredient, with the dish named once. */
+export interface DishAmount {
+  recipe: string;
+  colour: string;
+  /** "1 tsp (for rice) + 2 tsp", or "Some (to taste, for sauce)". */
+  amounts: string;
 }
 
 /** "1 tbsp (finely chopped)", or "Some (to taste)" when there's no amount. */
@@ -17,10 +26,35 @@ export function amountText(u: ShoppingUse): string {
   return u.note ? `${q} (${u.note})` : q;
 }
 
+/**
+ * Combines one dish's uses of an ingredient. Amounts are joined with " + "
+ * (not added up: the units differ). Uses without an amount merge into a
+ * single "some", with their notes combined and repeats removed.
+ */
+function combineAmounts(uses: ShoppingUse[]): string {
+  const parts = uses.filter((u) => u.q).map(amountText);
+  const loose = uses.filter((u) => !u.q);
+  if (loose.length) {
+    const notes = [...new Set(loose.flatMap((u) => u.note.split(', ')).filter(Boolean))];
+    const some = parts.length ? 'some' : 'Some';
+    parts.push(notes.length ? `${some} (${notes.join(', ')})` : some);
+  }
+  return parts.join(' + ');
+}
+
+/** Groups uses by dish (by recipe id, so a recipe saved twice stays separate), in first-seen order. */
+function perDish(uses: ShoppingUse[]): DishAmount[] {
+  const byId = new Map<string, ShoppingUse[]>();
+  for (const u of uses) byId.set(u.recipeId, [...(byId.get(u.recipeId) ?? []), u]);
+  return [...byId.values()].map((us) => ({ recipe: us[0].recipe, colour: us[0].colour, amounts: combineAmounts(us) }));
+}
+
 export interface ShoppingItem {
   key: string;
   name: string;
   uses: ShoppingUse[];
+  /** Each dish once, with its amounts combined. */
+  perDish: DishAmount[];
   /** "1 head for Chicken Adobo, 4 cloves for Garlic Butter Salmon" */
   forLine: string;
   aisle: Aisle;
@@ -45,18 +79,22 @@ export function buildShoppingList(recipes: Recipe[]): ShoppingItem[] {
         if (notBought(clean.name)) continue;
         const key = ingredientKey(clean.name);
         if (!groups.has(key)) groups.set(key, { name: clean.name, uses: [] });
-        groups.get(key)!.uses.push({ q: i.q.trim(), note: clean.note, recipe: r.title, colour: tintFor(r.id) });
+        groups.get(key)!.uses.push({ q: i.q.trim(), note: clean.note, recipeId: r.id, recipe: r.title, colour: tintFor(r.id) });
       }
     }
   }
   return [...groups.entries()]
-    .map(([key, g]) => ({
-      key,
-      name: g.name,
-      uses: g.uses,
-      forLine: g.uses.map((u) => `${amountText(u)} for ${u.recipe}`).join(', '),
-      aisle: aisleOf(g.name)
-    }))
+    .map(([key, g]) => {
+      const dishes = perDish(g.uses);
+      return {
+        key,
+        name: g.name,
+        uses: g.uses,
+        perDish: dishes,
+        forLine: dishes.map((d) => `${d.amounts} for ${d.recipe}`).join(', '),
+        aisle: aisleOf(g.name)
+      };
+    })
     .sort((a, b) => AISLES.indexOf(a.aisle) - AISLES.indexOf(b.aisle) || a.key.localeCompare(b.key));
 }
 
