@@ -36,18 +36,26 @@ export function NotesModal({ items, mealCount, onClose }: Props) {
       try {
         await navigator.share({ files: [file], title: 'Groceries' });
         setStatus('');
+        return;
       } catch (e) {
         // AbortError means the share sheet was closed; nothing to do.
-        if (!(e instanceof DOMException && e.name === 'AbortError')) setStatus("Couldn't share the file here. Try Copy list instead.");
+        if (e instanceof DOMException && e.name === 'AbortError') return;
+        // Some browsers (e.g. on Windows) say they can share files but then
+        // refuse; fall through to the download + email route instead.
       }
-      return;
     }
-    // This browser can't attach files from a web page: save the file and
-    // start an email, so it only needs attaching from Downloads.
+    emailWithDownload(file);
+  };
+
+  /** Saves the file to Downloads and starts a new email, so it only needs attaching. */
+  const emailWithDownload = (file: File) => {
     download(file);
-    const body = `My shopping list is attached (${file.name}).\n\nOn iPhone: tap the attachment, then Share, then Notes.\n\n${text}`;
+    // Kept short on purpose: long mailto links can fail on Windows. The list is in the file.
+    const body = `My shopping list is attached (${file.name}).\n\nOn iPhone: tap the attachment, then Share, then Notes.`;
     window.location.href = `mailto:?subject=${encodeURIComponent('Groceries')}&body=${encodeURIComponent(body)}`;
-    setStatus(`Saved ${file.name} to your Downloads. Attach it to the email that just opened.`);
+    setStatus(
+      `Saved ${file.name} to your Downloads and opened a new email. Attach the file from Downloads, then send it to yourself. If no email opened, use Copy list instead.`
+    );
   };
 
   const copy = async () => {
