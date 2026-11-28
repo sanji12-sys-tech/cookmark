@@ -2,6 +2,7 @@ import 'dotenv/config';
 import express from 'express';
 import { gatherLink } from './sources';
 import { extractRecipe } from './extract';
+import { fetchImage, findDish, toDataUrl, type CropBox, type FetchedImage } from './photo';
 
 // Small helper server for "Paste a link". The browser can't read YouTube
 // pages itself, and the API key must stay off the page.
@@ -41,19 +42,38 @@ app.post('/api/import', async (req, res) => {
     minutes: null as number | null,
     servings: null as number | null,
     tags: [] as string[],
-    photos: info.photos.slice(0, 4),
+    photos: [] as string[],
+    photoCrop: null as CropBox | null,
     ingredients: [] as { q: string; name: string }[],
     nutrition: null as null | Record<string, number>,
     allergens: [] as string[],
     warnings
   };
 
+  // The sharpest thumbnail that exists. It goes to the browser as a data URL
+  // so the page can crop it (a canvas can't read images from other sites).
+  let photo: FetchedImage | null = null;
+  for (const u of info.photos) {
+    photo = await fetchImage(u);
+    if (photo) break;
+  }
+  if (photo) draft.photos = [toDataUrl(photo)];
+  else warnings.push('Couldn’t get the video’s photo. Upload your own photo of the food.');
+
   const key = process.env.ANTHROPIC_API_KEY;
   if (!key) {
-    warnings.unshift('No ANTHROPIC_API_KEY in .env, so only the title, creator and photos were filled in. Add a key to have AI read the ingredients and nutrition.');
+    warnings.unshift('No ANTHROPIC_API_KEY in .env, so only the title, creator and photo were filled in. Add a key to have AI read the ingredients and nutrition.');
     res.json(draft);
     return;
   }
+
+  // Find the dish in the photo while the recipe is being read.
+  const dish = photo
+    ? findDish(photo, key, MODEL).catch((e) => {
+        console.error('Finding the dish in the photo failed:', e);
+        return null;
+      })
+    : Promise.resolve(null);
 
   try {
     const x = await extractRecipe(info, key, MODEL);
@@ -72,6 +92,8 @@ app.post('/api/import', async (req, res) => {
     console.error('AI extraction failed:', e);
     warnings.unshift('AI couldn’t read this one, so fill in the ingredients yourself. (' + (e instanceof Error ? e.message : 'error') + ')');
   }
+  draft.photoCrop = await dish;
+  if (photo && !draft.photoCrop) warnings.push('This video’s thumbnail doesn’t show the dish clearly. Upload your own photo of the food.');
   res.json(draft);
 });
 

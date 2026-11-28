@@ -59,6 +59,8 @@ export interface ImportDraft {
   servings: number | null;
   tags: Tag[];
   photos: string[];
+  /** Where the finished dish is in photos[0], as fractions 0 to 1. Null if AI saw no food. */
+  photoCrop?: CropBox | null;
   ingredients: Ingredient[];
   nutrition: Nutrition | null;
   allergens: string[];
@@ -67,3 +69,11 @@ export interface ImportDraft {
 }
 
 export const MAX_PHOTOS = 4;
+
+/** A box in a photo: left, top, width and height as fractions of the image. */
+export interface CropBox {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}

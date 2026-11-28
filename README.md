@@ -39,7 +39,7 @@ Only YouTube links (videos and Shorts) are supported for now. Facebook and Insta
 
 | Platform | Title & creator | Photos | Ingredients |
 |---|---|---|---|
-| YouTube | Yes (official oEmbed) | 4 (cover + 3 video frames) | From the description; AI fills gaps |
+| YouTube | Yes (official oEmbed) | 1 sharp cover, cropped by AI to the finished dish | From the description; AI fills gaps |
 
 Nutrition and allergens are AI estimates, so always check labels when allergies matter.
 

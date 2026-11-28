@@ -4,6 +4,7 @@ import { Modal } from './Modal';
 import { RecipeForm, BLANK_SEED, type FormSeed } from './RecipeForm';
 import { IconClose, IconSpark } from './Icons';
 import { sourceOf } from '../lib/recipe';
+import { cropToFood } from '../lib/photos';
 
 interface Props {
   onSave: (r: Recipe) => void;
@@ -43,6 +44,10 @@ export function AddRecipe({ onSave, onClose }: Props) {
       const data = await res.json().catch(() => null);
       if (!res.ok || !data) throw new Error(data?.error || `Import failed (${res.status})`);
       const d = data as ImportDraft;
+      // Crop the cover photo to the finished dish and brighten the colours.
+      if (d.photos[0]) {
+        d.photos = [await cropToFood(d.photos[0], d.photoCrop).catch(() => d.photos[0])];
+      }
       setSeed({ ...d });
       setWarnings(d.warnings || []);
       setFormKey((k) => k + 1);

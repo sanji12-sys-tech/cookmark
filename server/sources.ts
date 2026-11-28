@@ -8,6 +8,7 @@ export interface LinkInfo {
   url: string;
   title: string;
   creator: string;
+  /** Photo URLs to try, best first. */
   photos: string[];
   /** Description or caption text, if we could get it. */
   text: string;
@@ -86,13 +87,10 @@ async function youtube(url: string, id: string): Promise<LinkInfo> {
     info.notes.push("Couldn't read the video's title from YouTube.");
   }
 
-  // YouTube makes a main thumbnail plus three frames from the video.
-  info.photos = [
-    `https://i.ytimg.com/vi/${id}/hqdefault.jpg`,
-    `https://i.ytimg.com/vi/${id}/hq1.jpg`,
-    `https://i.ytimg.com/vi/${id}/hq2.jpg`,
-    `https://i.ytimg.com/vi/${id}/hq3.jpg`
-  ];
+  // The main thumbnail, sharpest first: maxres (1280x720) only exists for
+  // some videos, sd is 640x480, hq is 480x360. The auto frames (hq1-3.jpg)
+  // are only 120x90, so they look blurry and aren't used.
+  info.photos = ['maxresdefault', 'sddefault', 'hqdefault'].map((n) => `https://i.ytimg.com/vi/${id}/${n}.jpg`);
 
   // The description often lists the ingredients.
   try {
