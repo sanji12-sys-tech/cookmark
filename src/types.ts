@@ -15,6 +15,25 @@ export interface Ingredient {
   /** Amount, e.g. "500 g" or "3 cloves". Empty when unknown. */
   q: string;
   name: string;
+  /** The part of the dish it's for, e.g. "Diane sauce". */
+  group?: string;
+}
+
+/** One step of the method. */
+export interface Step {
+  text: string;
+  /** When it happens in the video, in seconds, if the creator listed times. */
+  at?: number;
+}
+
+/** Where a recipe's ingredients were read from. */
+export type SourceKind = 'pasted' | 'page' | 'description' | 'creator-comment' | 'captions' | 'viewer-comment';
+
+export interface RecipeSource {
+  kind: SourceKind;
+  /** e.g. "chefjackovens.com" or "Video description" */
+  label: string;
+  url?: string;
 }
 
 /** Per serving, estimated. */
@@ -47,6 +66,31 @@ export interface Recipe {
   allergens: string[];
   createdAt: number;
   sample?: boolean;
+  /** Added later, so older saved recipes may not have these. */
+  steps?: Step[];
+  /** What the ingredients were copied from. Missing on recipes imported before sources were checked. */
+  sources?: RecipeSource[];
+  /** Your own notes, e.g. "less sugar next time". */
+  notes?: string;
+  favourite?: boolean;
+  timesCooked?: number;
+  lastCooked?: number;
+}
+
+/** One meal in the week plan. */
+export interface PlanEntry {
+  /** Recipe id. */
+  id: string;
+  /** 0 is Monday, 6 is Sunday; null means any day. */
+  day: number | null;
+  /** How many servings you're making; null means as the recipe is written. */
+  servings: number | null;
+}
+
+/** Something you added to the shopping list yourself. */
+export interface ExtraItem {
+  id: string;
+  name: string;
 }
 
 /** What the import server sends back: a draft the user can check before saving. */
@@ -61,10 +105,16 @@ export interface ImportDraft {
   photos: string[];
   /** Where the finished dish is in photos[0], as fractions 0 to 1. Null if AI saw no food. */
   photoCrop?: CropBox | null;
-  ingredients: Ingredient[];
+  /** Each with the exact words it was copied from. */
+  ingredients: (Ingredient & { from: SourceKind; quote: string })[];
+  steps: Step[];
   nutrition: Nutrition | null;
   allergens: string[];
-  /** Notes for the user, e.g. "No API key set, so ingredients weren't read." */
+  /** Everything that was read, and which of them the ingredients came from. */
+  sources: (RecipeSource & { used: boolean })[];
+  /** Places that probably have the recipe but don't let Cookmark in. */
+  blocked: { label: string; url: string }[];
+  /** Notes for the user, e.g. what was left out and why. */
   warnings: string[];
 }
 

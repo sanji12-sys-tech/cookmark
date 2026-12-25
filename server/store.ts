@@ -1,9 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, writeFile, readdir, unlink } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, readdir, rename, unlink } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import postgres from 'postgres';
-import type { Recipe } from '../src/types';
+import type { ExtraItem, PlanEntry, Recipe } from '../src/types';
 
 // Where recipes, the week plan and photos are saved, so every device sees
 // the same ones.
@@ -17,12 +17,23 @@ export interface Photo {
   bytes: Buffer;
 }
 
+export interface Loaded {
+  recipes: Recipe[];
+  /** Recipe ids in the week. Kept next to `plan` so an older copy of the app still works. */
+  week: string[];
+  /** The same meals with their day and servings. */
+  plan: PlanEntry[];
+  extras: ExtraItem[];
+  /** True until the app has been set up once. */
+  fresh: boolean;
+}
+
 export interface Store {
-  /** All recipes and the week plan. `fresh` is true until the app has been set up once. */
-  load(): Promise<{ recipes: Recipe[]; week: string[]; fresh: boolean }>;
+  load(): Promise<Loaded>;
   saveRecipe(r: Recipe): Promise<void>;
   deleteRecipe(id: string): Promise<void>;
-  saveWeek(ids: string[]): Promise<void>;
+  savePlan(plan: PlanEntry[]): Promise<void>;
+  saveExtras(items: ExtraItem[]): Promise<void>;
   markSetUp(): Promise<void>;
   addPhoto(p: Photo): Promise<string>;
   getPhoto(id: string): Promise<Photo | null>;
@@ -42,6 +53,12 @@ function usedPhotoIds(recipes: Recipe[]): Set<string> {
   return ids;
 }
 
+/** The plan for the saved week: days and servings where they're known, "any day" where they aren't. */
+export function planFor(week: string[], saved: PlanEntry[]): PlanEntry[] {
+  const byId = new Map(saved.map((p) => [p.id, p]));
+  return week.map((id) => byId.get(id) ?? { id, day: null, servings: null });
+}
+
 /** Postgres, created on first run: no SQL to type in by hand. */
 function pgStore(url: string): Store {
   const sql = postgres(url, { ssl: 'require', max: 5, idle_timeout: 20 });
@@ -55,9 +72,16 @@ function pgStore(url: string): Store {
     async load() {
       await ready;
       const rows = await sql<{ data: Recipe }[]>`select data from recipes order by created_at desc`;
-      const meta = await sql<{ key: string; value: unknown }[]>`select key, value from meta where key in ('week', 'setUp')`;
-      const week = (meta.find((m) => m.key === 'week')?.value as string[] | undefined) ?? [];
-      return { recipes: rows.map((r) => r.data), week, fresh: !meta.some((m) => m.key === 'setUp') };
+      const meta = await sql<{ key: string; value: unknown }[]>`select key, value from meta where key in ('week', 'plan', 'extras', 'setUp')`;
+      const value = <T>(key: string, none: T) => (meta.find((m) => m.key === key)?.value as T | undefined) ?? none;
+      const week = value<string[]>('week', []);
+      return {
+        recipes: rows.map((r) => r.data),
+        week,
+        plan: planFor(week, value<PlanEntry[]>('plan', [])),
+        extras: value<ExtraItem[]>('extras', []),
+        fresh: !meta.some((m) => m.key === 'setUp')
+      };
     },
     async saveRecipe(r) {
       await ready;
@@ -68,9 +92,15 @@ function pgStore(url: string): Store {
       await ready;
       await sql`delete from recipes where id = ${id}`;
     },
-    async saveWeek(ids) {
+    async savePlan(plan) {
       await ready;
-      await sql`insert into meta (key, value) values ('week', ${sql.json(ids)}) on conflict (key) do update set value = excluded.value`;
+      const ids = plan.map((p) => p.id);
+      await sql`insert into meta (key, value) values ('week', ${sql.json(ids)}), ('plan', ${sql.json(plan as never)})
+        on conflict (key) do update set value = excluded.value`;
+    },
+    async saveExtras(items) {
+      await ready;
+      await sql`insert into meta (key, value) values ('extras', ${sql.json(items as never)}) on conflict (key) do update set value = excluded.value`;
     },
     async markSetUp() {
       await ready;
@@ -101,10 +131,10 @@ function pgStore(url: string): Store {
 function fileStore(dir: string): Store {
   const file = join(dir, 'cookmark.json');
   const photoDir = join(dir, 'photos');
-  type Saved = { recipes: Recipe[]; week: string[]; setUp: boolean };
+  type Saved = { recipes: Recipe[]; week: string[]; plan?: PlanEntry[]; extras?: ExtraItem[]; setUp: boolean };
   let cache: Saved | null = null;
   // Writes go one after another so two quick changes can't overwrite each other.
-  let queue = Promise.resolve();
+  let queue: Promise<void> = Promise.resolve();
 
   async function read(): Promise<Saved> {
     if (cache) return cache;
@@ -113,18 +143,29 @@ function fileStore(dir: string): Store {
     return cache!;
   }
   function change(fn: (s: Saved) => void): Promise<void> {
-    queue = queue.then(async () => {
+    const done = queue.then(async () => {
       const s = await read();
       fn(s);
-      await writeFile(file, JSON.stringify(s));
+      // Written beside the real file, then swapped in, so a crash halfway
+      // through can't leave a broken file.
+      await writeFile(`${file}.new`, JSON.stringify(s));
+      await rename(`${file}.new`, file);
     });
-    return queue;
+    // One failed write mustn't block the ones after it.
+    queue = done.catch(() => {});
+    return done;
   }
 
   return {
     async load() {
       const s = await read();
-      return { recipes: [...s.recipes].sort((a, b) => b.createdAt - a.createdAt), week: s.week, fresh: !s.setUp };
+      return {
+        recipes: [...s.recipes].sort((a, b) => b.createdAt - a.createdAt),
+        week: s.week,
+        plan: planFor(s.week, s.plan ?? []),
+        extras: s.extras ?? [],
+        fresh: !s.setUp
+      };
     },
     saveRecipe: (r) => change((s) => {
       const i = s.recipes.findIndex((x) => x.id === r.id);
@@ -132,7 +173,8 @@ function fileStore(dir: string): Store {
       else s.recipes.push(r);
     }),
     deleteRecipe: (id) => change((s) => { s.recipes = s.recipes.filter((x) => x.id !== id); }),
-    saveWeek: (ids) => change((s) => { s.week = ids; }),
+    savePlan: (plan) => change((s) => { s.plan = plan; s.week = plan.map((p) => p.id); }),
+    saveExtras: (items) => change((s) => { s.extras = items; }),
     markSetUp: () => change((s) => { s.setUp = true; }),
     async addPhoto(p) {
       await read();
@@ -166,7 +208,7 @@ export function openStore(): Store {
 export async function storePhotos(store: Store, r: Recipe): Promise<Recipe> {
   const photos: string[] = [];
   for (const p of r.photos) {
-    const m = p.match(/^data:(image\/[\w.+-]+);base64,(.+)$/);
+    const m = p.match(/^data:(image\/(?:jpeg|png|webp|gif));base64,(.+)$/);
     photos.push(m ? `/api/photos/${await store.addPhoto({ mime: m[1], bytes: Buffer.from(m[2], 'base64') })}` : p);
   }
   return { ...r, photos };

@@ -1,11 +1,13 @@
 import 'dotenv/config';
 import express from 'express';
 import { gatherLink } from './sources';
-import { extractRecipe } from './extract';
-import { fetchImage, findDish, toDataUrl, type CropBox, type FetchedImage } from './photo';
+import Anthropic from '@anthropic-ai/sdk';
+import { extractRecipe, readWithoutAi } from './extract';
+import { fetchImage, findDish, toDataUrl, type FetchedImage } from './photo';
 import { openStore, storePhotos } from './store';
 import { isLoggedIn, login, loginRequired, requireLogin } from './auth';
-import type { Recipe } from '../src/types';
+import type { ImportDraft, PlanEntry, Recipe } from '../src/types';
+import { parseIngredientLine } from '../src/lib/recipe';
 import { join } from 'node:path';
 import { existsSync } from 'node:fs';
 
@@ -14,6 +16,12 @@ import { existsSync } from 'node:fs';
 // must stay off the page), and online also serves the website itself.
 
 const app = express();
+app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  // Browsers must not guess file types, and other sites can't put this one in a frame.
+  res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'strict-origin-when-cross-origin' });
+  next();
+});
 // Big enough for a recipe with 4 photos sent as data URLs.
 app.use(express.json({ limit: '20mb' }));
 // Online the app sits behind Render's proxy; this makes req.ip the real address.
@@ -22,6 +30,15 @@ app.set('trust proxy', 1);
 const PORT = Number(process.env.PORT) || 8787;
 const MODEL = process.env.COOKMARK_MODEL || 'claude-sonnet-5-5';
 const store = openStore();
+
+// Saving a recipe stores its photos, then clears out unused ones. Two at once
+// could delete each other's new photos, so they take turns.
+let turn: Promise<unknown> = Promise.resolve();
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const mine = turn.then(work);
+  turn = mine.catch(() => {});
+  return mine;
+}
 
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true, ai: !!process.env.ANTHROPIC_API_KEY, model: MODEL });
@@ -48,9 +65,12 @@ app.put('/api/recipes/:id', async (req, res, next) => {
       res.status(400).json({ error: 'That recipe looks incomplete.' });
       return;
     }
-    const saved = await storePhotos(store, r);
-    await store.saveRecipe(saved);
-    await store.cleanPhotos();
+    const saved = await inTurn(async () => {
+      const s = await storePhotos(store, r);
+      await store.saveRecipe(s);
+      await store.cleanPhotos();
+      return s;
+    });
     res.json(saved);
   } catch (e) {
     next(e);
@@ -59,8 +79,10 @@ app.put('/api/recipes/:id', async (req, res, next) => {
 
 app.delete('/api/recipes/:id', async (req, res, next) => {
   try {
-    await store.deleteRecipe(req.params.id);
-    await store.cleanPhotos();
+    await inTurn(async () => {
+      await store.deleteRecipe(req.params.id);
+      await store.cleanPhotos();
+    });
     res.json({ ok: true });
   } catch (e) {
     next(e);
@@ -69,12 +91,32 @@ app.delete('/api/recipes/:id', async (req, res, next) => {
 
 app.put('/api/week', async (req, res, next) => {
   try {
-    const ids = req.body;
-    if (!Array.isArray(ids) || !ids.every((x) => typeof x === 'string')) {
-      res.status(400).json({ error: 'The week should be a list of recipe ids.' });
+    // A list of meals. Plain recipe ids (what older copies of the app send) work too.
+    const plan: PlanEntry[] | null = Array.isArray(req.body)
+      ? req.body.map((x) => (typeof x === 'string' ? { id: x, day: null, servings: null } : { id: x?.id, day: x?.day ?? null, servings: x?.servings ?? null }))
+      : null;
+    const ok = plan?.every(
+      (p) => typeof p.id === 'string' && (p.day === null || (Number.isInteger(p.day) && p.day >= 0 && p.day <= 6)) && (p.servings === null || (Number.isInteger(p.servings) && p.servings >= 1 && p.servings <= 99))
+    );
+    if (!plan || !ok) {
+      res.status(400).json({ error: 'That week plan looks incomplete.' });
       return;
     }
-    await store.saveWeek(ids);
+    await store.savePlan(plan);
+    res.json({ ok: true });
+  } catch (e) {
+    next(e);
+  }
+});
+
+app.put('/api/extras', async (req, res, next) => {
+  try {
+    const items = req.body;
+    if (!Array.isArray(items) || items.length > 300 || !items.every((x) => typeof x?.id === 'string' && typeof x?.name === 'string')) {
+      res.status(400).json({ error: 'That shopping item looks incomplete.' });
+      return;
+    }
+    await store.saveExtras(items.map((x) => ({ id: x.id, name: x.name.slice(0, 120) })));
     res.json({ ok: true });
   } catch (e) {
     next(e);
@@ -104,84 +146,95 @@ app.get('/api/photos/:id', async (req, res, next) => {
   }
 });
 
-app.post('/api/import', async (req, res) => {
-  const url = String(req.body?.url ?? '').trim();
-  let parsed: URL;
+/** A plain-language reason the AI didn't answer, and what to do about it. */
+function aiProblem(e: unknown): string {
+  if (e instanceof Anthropic.AuthenticationError) return 'The AI key isn’t accepted any more. Make a new one at console.anthropic.com and put it in ANTHROPIC_API_KEY.';
+  if (e instanceof Anthropic.RateLimitError) return 'The AI is busy right now. Try again in a minute.';
+  if (e instanceof Anthropic.APIError && /credit balance/i.test(e.message)) return 'Your Anthropic account is out of credit. Top it up at console.anthropic.com.';
+  return 'The AI couldn’t read this one.';
+}
+
+// Reads a recipe from a link, from text you paste, or both.
+app.post('/api/import', async (req, res, next) => {
   try {
-    parsed = new URL(url);
-    if (!/^https?:$/.test(parsed.protocol)) throw new Error();
-  } catch {
-    res.status(400).json({ error: 'That doesn’t look like a link. Paste the full address, starting with https://' });
-    return;
-  }
+    const url = String(req.body?.url ?? '').trim();
+    const pasted = String(req.body?.text ?? '').trim();
+    if (url ? !/^https?:$/.test(URL.canParse(url) ? new URL(url).protocol : '') : !pasted) {
+      res.status(400).json({ error: 'That doesn’t look like a link. Paste the full address, starting with https://' });
+      return;
+    }
+    const info = await gatherLink(url, pasted);
+    if (!info) {
+      res.status(400).json({ error: 'Cookmark can’t read that link. Facebook and Instagram block outside readers: copy the caption and paste it as text instead.' });
+      return;
+    }
 
-  const info = await gatherLink(parsed.toString());
-  if (!info) {
-    res.status(400).json({ error: 'Only YouTube links work for now. Paste a YouTube or YouTube Shorts link.' });
-    return;
-  }
-  const warnings = [...info.notes];
-  const draft = {
-    title: info.title,
-    creator: info.creator,
-    source: info.source,
-    link: parsed.toString(),
-    minutes: null as number | null,
-    servings: null as number | null,
-    tags: [] as string[],
-    photos: [] as string[],
-    photoCrop: null as CropBox | null,
-    ingredients: [] as { q: string; name: string }[],
-    nutrition: null as null | Record<string, number>,
-    allergens: [] as string[],
-    warnings
-  };
+    const draft: ImportDraft = {
+      title: info.title,
+      creator: info.creator,
+      source: info.source,
+      link: url,
+      minutes: null,
+      servings: null,
+      tags: [],
+      photos: [],
+      photoCrop: null,
+      ingredients: [],
+      steps: [],
+      nutrition: null,
+      allergens: [],
+      sources: [],
+      blocked: info.blocked,
+      warnings: [...info.notes]
+    };
+    const key = process.env.ANTHROPIC_API_KEY;
 
-  // The sharpest thumbnail that exists. It goes to the browser as a data URL
-  // so the page can crop it (a canvas can't read images from other sites).
-  let photo: FetchedImage | null = null;
-  for (const u of info.photos) {
-    photo = await fetchImage(u);
-    if (photo) break;
-  }
-  if (photo) draft.photos = [toDataUrl(photo)];
-  else warnings.push('Couldn’t get the video’s photo. Upload your own photo of the food.');
+    // The sharpest cover photo that exists. It goes to the browser as a data
+    // URL so the page can crop it (a canvas can't read other sites' images).
+    const cover = async () => {
+      let photo: FetchedImage | null = null;
+      for (const u of req.body?.photo === false ? [] : info.photos) {
+        photo = await fetchImage(u);
+        if (photo) break;
+      }
+      if (!photo) return;
+      draft.photos = [toDataUrl(photo)];
+      if (key) draft.photoCrop = await findDish(photo, key, MODEL).catch((e) => (console.error('Finding the dish in the photo failed:', e), null));
+    };
 
-  const key = process.env.ANTHROPIC_API_KEY;
-  if (!key) {
-    warnings.unshift('No ANTHROPIC_API_KEY in .env, so only the title, creator and photo were filled in. Add a key to have AI read the ingredients and nutrition.');
+    const read = async () => {
+      if (!info.texts.length) return;
+      if (key) {
+        try {
+          const { dropped, amountCleared, missed, ...x } = await extractRecipe(info, key, MODEL);
+          Object.assign(draft, x, { title: x.title || draft.title });
+          if (dropped.length) draft.warnings.push(`Left out because the source doesn’t mention them: ${dropped.join(', ')}.`);
+          if (amountCleared.length) draft.warnings.push(`The source doesn’t give an amount for: ${amountCleared.join(', ')}.`);
+          if (missed.length) draft.warnings.push(`Also in the creator’s list, in case you need them: ${missed.join('; ')}.`);
+          return;
+        } catch (e) {
+          console.error('AI extraction failed:', e);
+          draft.warnings.push(aiProblem(e));
+        }
+      } else {
+        draft.warnings.push('No AI key is set up, so nutrition and allergens weren’t estimated.');
+      }
+      // Without the AI, a properly published recipe can still be copied exactly.
+      const plain = readWithoutAi(info, parseIngredientLine);
+      if (plain) {
+        Object.assign(draft, plain);
+        draft.warnings.push('The ingredients were copied straight from the source instead.');
+      }
+    };
+
+    await Promise.all([cover(), read()]);
+    const used = new Set(draft.ingredients.map((i) => i.from));
+    draft.sources = info.texts.map(({ kind, label, url: u }) => ({ kind, label, ...(u ? { url: u } : {}), used: used.has(kind) }));
+    if (used.size === 1 && used.has('viewer-comment')) draft.warnings.push('These ingredients come from a viewer’s comment, not from the creator.');
     res.json(draft);
-    return;
-  }
-
-  // Find the dish in the photo while the recipe is being read.
-  const dish = photo
-    ? findDish(photo, key, MODEL).catch((e) => {
-        console.error('Finding the dish in the photo failed:', e);
-        return null;
-      })
-    : Promise.resolve(null);
-
-  try {
-    const x = await extractRecipe(info, key, MODEL);
-    Object.assign(draft, {
-      title: x.title || draft.title,
-      minutes: x.minutes,
-      servings: x.servings,
-      tags: x.tags,
-      ingredients: x.ingredients,
-      nutrition: x.nutrition,
-      allergens: x.allergens
-    });
-    if (x.ingredientsGuessed) warnings.push('The post didn’t list ingredients, so AI suggested a typical list for this dish. Check it against the video.');
-    warnings.push('Nutrition and allergens are AI estimates. Always check labels if allergies matter.');
   } catch (e) {
-    console.error('AI extraction failed:', e);
-    warnings.unshift('AI couldn’t read this one, so fill in the ingredients yourself. (' + (e instanceof Error ? e.message : 'error') + ')');
+    next(e);
   }
-  draft.photoCrop = await dish;
-  if (photo && !draft.photoCrop) warnings.push('This video’s thumbnail doesn’t show the dish clearly. Upload your own photo of the food.');
-  res.json(draft);
 });
 
 // Unknown /api paths get a clear 404 instead of the web page.
@@ -196,8 +249,11 @@ app.use((err: unknown, _req: express.Request, res: express.Response, _next: expr
 // Online (after `npm run build`), this server also serves the website itself.
 const dist = join(process.cwd(), 'dist');
 if (existsSync(join(dist, 'index.html'))) {
-  app.use(express.static(dist, { index: false }));
-  app.get('*', (_req, res) => res.sendFile(join(dist, 'index.html')));
+  // Files in assets/ have a new name whenever they change, so browsers can keep
+  // them. The page itself and the offline helper (sw.js) are always re-checked.
+  app.use('/assets', express.static(join(dist, 'assets'), { immutable: true, maxAge: '1y', fallthrough: false }));
+  app.use(express.static(dist, { index: false, setHeaders: (res) => res.set('Cache-Control', 'no-cache') }));
+  app.get('*', (_req, res) => res.set('Cache-Control', 'no-cache').sendFile(join(dist, 'index.html')));
 }
 
 app.listen(PORT, () => {
