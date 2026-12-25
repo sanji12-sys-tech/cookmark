@@ -61,7 +61,8 @@ export function planFor(week: string[], saved: PlanEntry[]): PlanEntry[] {
 
 /** Postgres, created on first run: no SQL to type in by hand. */
 function pgStore(url: string): Store {
-  const sql = postgres(url, { ssl: 'require', max: 5, idle_timeout: 20 });
+  // "verify-full" also checks it's really our database answering, not something in between.
+  const sql = postgres(url, { ssl: 'verify-full', max: 5, idle_timeout: 20 });
   const ready = (async () => {
     await sql`create table if not exists recipes (id text primary key, data jsonb not null, created_at bigint not null)`;
     await sql`create table if not exists photos (id text primary key, mime text not null, data bytea not null)`;

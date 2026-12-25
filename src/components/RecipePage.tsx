@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { PlanEntry, Recipe, RecipeSource } from '../types';
 import { actions } from '../lib/store';
+import { safeLink } from '../lib/links';
 import { byGroup, fmtClock, fmtTime, neverChecked, nutritionTiles, tagLine, tintFor, youtubeId } from '../lib/recipe';
 import { scaleAmount } from '../lib/quantity';
 import { baseServings } from '../lib/plan';
@@ -43,6 +44,7 @@ export function RecipePage({ recipe: r, planned, onToggleWeek }: Props) {
   useEffect(() => setNotes(r.notes ?? ''), [r.notes]);
 
   const video = youtubeId(r.link);
+  const link = safeLink(r.link);
   const steps = r.steps ?? [];
   const factor = makes / base;
   const current = Math.min(photo, Math.max(0, r.photos.length - 1));
@@ -122,8 +124,8 @@ export function RecipePage({ recipe: r, planned, onToggleWeek }: Props) {
                 Watch the video
               </button>
             ) : (
-              r.link && (
-                <a className={`btn btn--lg ${steps.length ? '' : 'btn--dark'}`} href={r.link} target="_blank" rel="noopener noreferrer">
+              link && (
+                <a className={`btn btn--lg ${steps.length ? '' : 'btn--dark'}`} href={link} target="_blank" rel="noopener noreferrer">
                   {/results\?search_query/.test(r.link) ? 'Find a video' : r.source === 'Web' ? 'Open the recipe page' : `Open on ${r.source}`}
                 </a>
               )
@@ -271,8 +273,8 @@ function Provenance({ r }: { r: Recipe }) {
       {r.sources.map((s, n) => (
         <span key={n}>
           {n > 0 && ' and '}
-          {s.url ? (
-            <a href={s.url} target="_blank" rel="noopener noreferrer">
+          {safeLink(s.url) ? (
+            <a href={safeLink(s.url)} target="_blank" rel="noopener noreferrer">
               {CAME_FROM[s.kind]}
               {s.kind === 'page' ? ` (${s.label})` : ''}
             </a>

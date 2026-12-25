@@ -11,7 +11,8 @@ export default defineConfig(({ mode }) => ({
   server: {
     port: 5173,
     proxy: {
-      '/api': 'http://localhost:8787'
+      // changeOrigin off: the server must see which address was really opened.
+      '/api': { target: 'http://127.0.0.1:8787', changeOrigin: false }
     }
   }
 }));

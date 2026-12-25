@@ -21,16 +21,62 @@ export function decodeEntities(s: string): string {
     .replace(/&([a-z]+\d*);/gi, (m, n) => named[n.toLowerCase()] ?? m);
 }
 
+/**
+ * Replaces everything from each `start` to the end that goes with it. Works
+ * through the page once. (One pattern for "start, anything, end" re-reads the
+ * whole page at every start, so a trick page could freeze the server for hours.)
+ */
+function swap(text: string, start: RegExp, endFor: (m: RegExpExecArray) => string, to: string): string {
+  const ends = new Map<string, RegExp | null>();
+  let out = '';
+  let at = 0;
+  start.lastIndex = 0;
+  for (let m = start.exec(text); m; m = start.exec(text)) {
+    const word = endFor(m);
+    if (!ends.has(word)) ends.set(word, new RegExp(word, 'gi'));
+    const end = ends.get(word);
+    if (!end) continue;
+    end.lastIndex = start.lastIndex;
+    if (!end.exec(text)) {
+      ends.set(word, null); // none left further on either
+      if (word === '>') break;
+      continue;
+    }
+    out += text.slice(at, m.index) + to;
+    at = start.lastIndex = end.lastIndex;
+  }
+  return out + text.slice(at);
+}
+
+/** Every tag of one kind in a page, such as "meta", with where it ends. */
+export function* tagsOf(html: string, name: string): Generator<{ tag: string; end: number }> {
+  const start = new RegExp(`<${name}\\b`, 'gi');
+  for (let m = start.exec(html); m; m = start.exec(html)) {
+    const end = html.indexOf('>', start.lastIndex) + 1;
+    if (!end) return;
+    yield { tag: html.slice(m.index, end), end };
+    start.lastIndex = end;
+  }
+}
+
+/** The page's title and main picture, as its header gives them. */
+export function pageHead(html: string): { title: string; image: string } {
+  const [title] = tagsOf(html, 'title');
+  let image = '';
+  for (const { tag } of tagsOf(html, 'meta')) {
+    if (/property=["']og:image["']/i.test(tag)) image ||= tag.match(/content=["']([^"']+)/i)?.[1] ?? '';
+  }
+  return { title: title ? decodeEntities(html.slice(title.end).split('<', 1)[0]) : '', image: decodeEntities(image) };
+}
+
 /** A page's readable text, one line per block. */
 export function htmlToText(html: string): string {
-  return decodeEntities(
-    html
-      .replace(/<!--[\s\S]*?-->/g, '')
-      .replace(/<(script|style|noscript|svg|nav|header|footer|form)\b[\s\S]*?<\/\1>/gi, '\n')
-      .replace(/<(?:br|\/?(?:p|div|li|ul|ol|h\d|tr|section|article|table))\b[^>]*>/gi, '\n')
-      .replace(/<\/?(?:a|b|i|em|strong|span|u|sup|sub|mark)\b[^>]*>/gi, '')
-      .replace(/<[^>]+>/g, ' ')
-  )
+  let s = swap(html, /<!--/g, () => '-->', '');
+  s = swap(s, /<(script|style|noscript|svg|nav|header|footer|form)\b/gi, (m) => `</${m[1].toLowerCase()}>`, '\n');
+  s = swap(s, /<(?:br|\/?(?:p|div|li|ul|ol|h\d|tr|section|article|table))\b/gi, () => '>', '\n');
+  s = swap(s, /<\/?(?:a|b|i|em|strong|span|u|sup|sub|mark)\b/gi, () => '>', '');
+  s = swap(s, /<(?=[^>])/g, () => '>', ' ');
+  return decodeEntities(s)
     .split('\n')
     .map((l) => l.replace(/\s+/g, ' ').trim())
     .filter(Boolean)
@@ -60,9 +106,14 @@ function instructions(v: unknown): string[] {
 /** The recipe a page publishes in its JSON-LD, or null. */
 export function findPageRecipe(html: string): PageRecipe | null {
   const queue: unknown[] = [];
-  for (const m of html.matchAll(/<script[^>]*application\/ld\+json[^>]*>([\s\S]*?)<\/script>/gi)) {
+  const close = /<\/script>/gi;
+  for (const { tag, end } of tagsOf(html, 'script')) {
+    if (!/application\/ld\+json/i.test(tag)) continue;
+    close.lastIndex = end;
+    const to = close.exec(html)?.index;
+    if (to === undefined) break;
     try {
-      queue.push(JSON.parse(m[1]));
+      queue.push(JSON.parse(html.slice(end, to)));
     } catch {
       // Some sites publish broken JSON; the page's text is used instead.
     }

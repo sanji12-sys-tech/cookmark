@@ -1,7 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { jsonSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/json-schema';
 import type { CropBox } from '../src/types';
-import { openPublic } from './web';
+import { openPublic, readBytes } from './web';
 
 // Fetches the recipe's cover photo and asks Claude where the finished dish is
 // in it, so the browser can crop in on the food instead of the creator.
@@ -16,8 +16,8 @@ export async function fetchImage(url: string): Promise<FetchedImage | null> {
     const { res } = await openPublic(url, 'image/jpeg,image/png,image/webp', 10000);
     const type = (res.headers.get('content-type') ?? '').split(';')[0].trim();
     if (type !== 'image/jpeg' && type !== 'image/png' && type !== 'image/webp') return null;
-    const buf = Buffer.from(await res.arrayBuffer());
-    return { base64: buf.toString('base64'), mime: type };
+    const { bytes, whole } = await readBytes(res, 10_000_000);
+    return whole ? { base64: bytes.toString('base64'), mime: type } : null;
   } catch {
     return null;
   }

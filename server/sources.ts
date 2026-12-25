@@ -1,5 +1,5 @@
 import { Blocked, fetchPage, fetchText } from './web';
-import { decodeEntities, findPageRecipe, htmlToText, ingredientLines, type PageRecipe } from './recipePage';
+import { decodeEntities, findPageRecipe, htmlToText, ingredientLines, pageHead, type PageRecipe } from './recipePage';
 import type { RecipeSource, Source } from '../src/types';
 
 // Gathers everything a creator has written about a recipe, so the AI has real
@@ -106,7 +106,7 @@ async function readRecipePage(url: string): Promise<{ url: string; text: string;
   const page = await fetchPage(url);
   const recipe = findPageRecipe(page.html);
   if (recipe) {
-    const text = [recipe.title, recipe.servings ? `Serves ${recipe.servings}` : '', recipe.minutes ? `Total time ${recipe.minutes} minutes` : '', 'Ingredients', ...recipe.ingredients, 'Method', ...recipe.steps].filter(Boolean).join('\n');
+    const text = [recipe.title, recipe.servings ? `Serves ${recipe.servings}` : '', recipe.minutes ? `Total time ${recipe.minutes} minutes` : '', 'Ingredients', ...recipe.ingredients, 'Method', ...recipe.steps].filter(Boolean).join('\n').slice(0, 30000);
     return { url: page.url, text, recipe, html: page.html };
   }
   const text = htmlToText(page.html);
@@ -306,7 +306,7 @@ export const vttText = (vtt: string) =>
       .split(/\r?\n/)
       .filter((l) => l.trim() && !/^(?:WEBVTT|NOTE\b|\d+$)|-->/.test(l.trim()))
       .join(' ')
-      .replace(/<[^>]+>/g, '')
+      .replace(/<[^<>]+>/g, '')
   )
     .replace(/\s+/g, ' ')
     .trim();
@@ -357,9 +357,10 @@ async function website(url: string): Promise<LinkInfo> {
       info.notes.push('Cookmark couldn’t find a written recipe on that page.');
       return info;
     }
-    info.title = p.recipe?.title || decodeEntities(p.html.match(/<title[^>]*>([^<]*)/i)?.[1] ?? '').split(/\s[|–-]\s/)[0].trim();
+    const head = pageHead(p.html);
+    info.title = p.recipe?.title || head.title.split(/\s[|–-]\s/)[0].trim();
     info.creator = p.recipe?.creator || info.creator;
-    const image = p.recipe?.image || decodeEntities(p.html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)/i)?.[1] ?? '');
+    const image = p.recipe?.image || head.image;
     if (/^https?:/.test(image)) info.photos = [image];
     info.texts.push({ id: 'S1', kind: 'page', label: hostOf(p.url), url: p.url, text: p.text, recipe: p.recipe });
   } catch (e) {

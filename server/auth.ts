@@ -1,5 +1,6 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
+import { limit } from './safety';
 
 // A single password for the whole app (APP_PASSWORD), since it's just for you.
 // After you log in, the browser keeps a signed cookie for a year, so you
@@ -19,17 +20,17 @@ function token(): string {
   return createHmac('sha256', secret).update(`cookmark:${password()}`).digest('hex');
 }
 
+/** Compares without giving away, by how long it takes, how close a guess was. */
 function same(a: string, b: string): boolean {
-  const x = Buffer.from(a);
-  const y = Buffer.from(b);
-  return x.length === y.length && timingSafeEqual(x, y);
+  const mix = (s: string) => createHash('sha256').update(s).digest();
+  return timingSafeEqual(mix(a), mix(b));
 }
 
 function cookieValue(req: Request): string {
   const raw = req.headers.cookie ?? '';
   for (const part of raw.split(';')) {
     const [k, ...v] = part.trim().split('=');
-    if (k === COOKIE) return decodeURIComponent(v.join('='));
+    if (k === COOKIE) return v.join('=');
   }
   return '';
 }
@@ -44,19 +45,20 @@ export function requireLogin(req: Request, res: Response, next: NextFunction) {
   res.status(401).json({ error: 'Please log in.' });
 }
 
-// Slows down password guessing: at most 10 wrong tries per 15 minutes per address.
-const misses = new Map<string, { count: number; until: number }>();
+// Slows down password guessing: 10 wrong tries per 15 minutes from one address,
+// and 100 an hour from everywhere together, since a guesser can use many
+// addresses. Devices already logged in aren't affected.
+const perAddress = limit(10, 15);
+const everyone = limit(100, 60);
 
 export function login(req: Request, res: Response) {
   const ip = req.ip ?? 'unknown';
-  const now = Date.now();
-  const m = misses.get(ip);
-  if (m && m.until > now && m.count >= 10) {
-    res.status(429).json({ error: 'Too many wrong tries. Wait 15 minutes and try again.' });
+  if (perAddress.full(ip) || everyone.full('all')) {
+    res.status(429).json({ error: `Too many wrong tries. Wait ${perAddress.full(ip) ? '15 minutes' : 'an hour'} and try again.` });
     return;
   }
   if (!loginRequired() || same(String(req.body?.password ?? ''), password())) {
-    misses.delete(ip);
+    perAddress.clear(ip);
     res.cookie(COOKIE, token(), {
       httpOnly: true,
       sameSite: 'lax',
@@ -67,6 +69,7 @@ export function login(req: Request, res: Response) {
     res.json({ ok: true });
     return;
   }
-  misses.set(ip, { count: (m && m.until > now ? m.count : 0) + 1, until: now + 15 * 60 * 1000 });
+  perAddress.add(ip);
+  everyone.add('all');
   res.status(401).json({ error: 'That password isn’t right.' });
 }

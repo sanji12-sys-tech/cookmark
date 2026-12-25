@@ -44,7 +44,7 @@ Then open **http://localhost:5173**.
 
 ### Open it on your iPhone
 
-Run `npm run dev:phone` instead, then on your iPhone (same Wi-Fi) open **https://&lt;your PC's Wi-Fi IP&gt;:5173**. The terminal prints the address next to "Network". The first time, Safari warns that the certificate isn't trusted: tap **Show Details → visit this website**. It's your own PC's self-signed certificate, and https is what lets the iPhone share the shopping list file to Mail.
+First put a password after `APP_PASSWORD=` in `.env`. Without one, Cookmark only answers this computer, so nobody else on your Wi-Fi can open your recipes. Then run `npm run dev:phone` and on your iPhone (same Wi-Fi) open **https://&lt;your PC's Wi-Fi IP&gt;:5173**. The terminal prints the address next to "Network". The first time, Safari warns that the certificate isn't trusted: tap **Show Details → visit this website**. It's your own PC's self-signed certificate, and https is what lets the iPhone share the shopping list file to Mail.
 
 ### Put it on your iPhone home screen
 
