@@ -1,7 +1,8 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { jsonSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/json-schema';
 import type { LinkInfo } from './sources';
-import { checkIngredients, normalise, quoteFound } from './verify';
+import { parseIngredientLine } from '../src/lib/recipe';
+import { checkIngredients, normalise, ownWords, quoteFound, servingsFound } from './verify';
 import { findTextRecipe, tidyIngredient } from './recipePage';
 import type { Nutrition, SourceKind, Step, Tag } from '../src/types';
 
@@ -47,7 +48,7 @@ Ingredients
 - List an ingredient only if a source says it is in this dish. Never add one because the dish usually has it, or because of the title.
 - For each, give the source id and "quote": the exact, unchanged, consecutive words from that source which name it, with its amount if stated. Every quote is checked against the source by a program, and anything that doesn't match is thrown away.
 - "q" is the amount exactly as the source states it, such as "500 g" or "2 tbsp". Use "" if the source gives no amount. Do not convert or estimate amounts.
-- "name" is lower case, with preparation after a comma ("onion, diced"). Use Australian names (capsicum, coriander, spring onion, prawns, cornflour).
+- "name" is lower case, with preparation after a comma ("onion, diced"). Keep the creator's own words for the food, including the kind ("double cream", "dark soy sauce", "ketchup"). Only change a name when it is exactly the same food under its Australian name: bell pepper is capsicum, cilantro is coriander, scallion or green onion is spring onion, shrimp is prawns, cornstarch is cornflour, ground beef is beef mince. Never swap a food for a similar one.
 - "group" is the part of the dish it is for ("Diane sauce", "Mash") when the source groups its list, otherwise "". Keep an ingredient that appears in two groups once in each.
 - If several sources list the recipe, use the most complete one from the creator: pasted text, then screenshots, then the recipe page, then the description, then the creator's comment, then captions. Use a viewer's comment only if nothing else lists ingredients. Do not list the same ingredient twice from different sources.
 - In screenshots, [unclear] marks a word that couldn't be read. Never guess it: leave out that amount, or the whole ingredient if the food itself is unclear.
@@ -61,7 +62,7 @@ Steps
 
 The rest
 - "title": a short name for the dish as actually made. No emojis, channel names or claims like "easy".
-- "minutes" (total) and "servings": from the sources. If not stated, estimate from the steps, or null if there is nothing to go on.
+- "minutes" (total) and "servings": only if a source states them, otherwise null. Never estimate them.
 - "tags": filipino (a Filipino dish), beef (main protein is beef), rice (best served with rice), mealprep (keeps well for several days).
 - "nutrition": an estimate per serving from the ingredients you listed; whole numbers, grams, sodium in milligrams. Null if you listed no ingredients.
 - "allergens": only those present in the ingredients you listed.
@@ -137,6 +138,10 @@ export async function extractRecipe(info: LinkInfo, apiKey: string, model: strin
   return checkReply(msg.parsed_output as unknown as Reply, info);
 }
 
+/** The AI's name for a food, unless it uses words the source doesn't. Then it's the source's own words. */
+const nameFor = (i: { name: string; quote: string }) =>
+  ownWords(i.name, i.quote) ? i.name.trim() : parseIngredientLine(tidyIngredient(i.quote)).name;
+
 /** Throws away anything in the reply that its source doesn't back up. */
 export function checkReply(p: Reply, info: LinkInfo): Extracted {
   const texts = new Map(info.texts.map((s) => [s.id, s.text]));
@@ -151,9 +156,9 @@ export function checkReply(p: Reply, info: LinkInfo): Extracted {
   return {
     title: (p.title || info.title).slice(0, 120),
     minutes: whole(p.minutes),
-    servings: whole(p.servings),
+    servings: p.servings && info.texts.some((s) => s.recipe?.servings === p.servings || servingsFound(p.servings!, s.text)) ? whole(p.servings) : null,
     tags: p.tags.filter((t) => TAGS.includes(t)),
-    ingredients: kept.map((i) => ({ q: i.q.trim(), name: i.name.trim(), ...(i.group.trim() ? { group: i.group.trim() } : {}), from: kindOf.get(i.source)!, quote: i.quote })),
+    ingredients: kept.map((i) => ({ q: i.q.trim(), name: nameFor(i), ...(i.group.trim() ? { group: i.group.trim() } : {}), from: kindOf.get(i.source)!, quote: i.quote })),
     steps: p.steps
       .filter((s) => s.text.trim() && quoteFound(s.quote, texts.get(s.source) ?? ''))
       .map((s) => ({ text: s.text.trim(), ...(s.at !== null && s.at >= 0 ? { at: Math.round(s.at) } : {}) })),

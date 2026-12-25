@@ -32,8 +32,9 @@ export function quoteFound(quote: string, text: string): boolean {
   return q.length >= 3 && ` ${normalise(text)} `.includes(` ${q} `);
 }
 
-// The same food under its Australian and overseas names. The app shows the
-// Australian one, so "1 cup cilantro" is allowed to prove "coriander".
+// The same food under its Australian name (first) and overseas names. The app
+// shows the Australian one, so "1 cup cilantro" is allowed to prove "coriander".
+// Only true synonyms belong here: double cream is not thickened cream.
 const SAME_FOOD: string[][] = [
   ['capsicum', 'bell pepper', 'red pepper', 'green pepper', 'yellow pepper'],
   ['coriander', 'cilantro'],
@@ -41,9 +42,12 @@ const SAME_FOOD: string[][] = [
   ['prawn', 'shrimp'],
   ['zucchini', 'courgette'],
   ['eggplant', 'aubergine'],
-  ['mince', 'ground beef', 'ground pork', 'ground chicken', 'ground turkey', 'ground lamb'],
+  ['beef mince', 'ground beef'],
+  ['pork mince', 'ground pork'],
+  ['chicken mince', 'ground chicken'],
+  ['turkey mince', 'ground turkey'],
+  ['lamb mince', 'ground lamb'],
   ['cornflour', 'cornstarch', 'corn starch'],
-  ['cream', 'half and half'],
   ['plain flour', 'all purpose flour'],
   ['icing sugar', 'powdered sugar', 'confectioners'],
   ['bicarb', 'baking soda'],
@@ -51,7 +55,6 @@ const SAME_FOOD: string[][] = [
   ['yoghurt', 'yogurt'],
   ['rocket', 'arugula'],
   ['stock', 'broth'],
-  ['tomato paste', 'tomato puree'],
   ['beetroot', 'beet'],
   ['calamansi', 'kalamansi']
 ];
@@ -75,6 +78,23 @@ export function namesFood(name: string, quote: string): boolean {
   if ((solid.length ? solid : words).some((w) => inQuote.has(stem(w)))) return true;
   return SAME_FOOD.some((group) => group.some((g) => n.includes(g)) && group.some((g) => q.includes(g)));
 }
+
+/**
+ * Does the name use only words from the quote, or the Australian word for them?
+ * What comes after a comma is how it's prepared ("onion, diced"), so that part is free.
+ */
+export function ownWords(name: string, quote: string): boolean {
+  const q = normalise(quote);
+  const same = SAME_FOOD.filter((group) => group.some((g) => q.includes(g))).map((group) => group[0]);
+  const known = new Set([q, ...same].join(' ').split(' ').map(stem));
+  return normalise(name.split(',')[0])
+    .split(' ')
+    .every((w) => w.length <= 2 || /^(?:and|for|the|with)$/.test(w) || known.has(stem(w)));
+}
+
+/** Does a line of this text say it feeds this many? */
+export const servingsFound = (n: number, text: string) =>
+  text.split('\n').some((l) => /\b(?:serv|mak|yield|feed|portion|people|person)/i.test(l) && amountFound(String(n), l));
 
 const numbersIn = (s: string) => (normalise(s).match(/\d+(?:\.\d+)?(?:\/\d+)?/g) ?? []) as string[];
 

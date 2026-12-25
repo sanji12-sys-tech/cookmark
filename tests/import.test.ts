@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { amountFound, checkIngredients, namesFood, quoteFound } from '../server/verify';
+import { amountFound, checkIngredients, namesFood, quoteFound, ownWords, servingsFound } from '../server/verify';
 import { findPageRecipe, findTextRecipe, isoMinutes } from '../server/recipePage';
 import { disagreements, parseScreenshots, withoutComments } from '../server/screenshots';
 import { readTikTok, recipeLinks, sourceOf, vttText, youtubeId, type LinkInfo } from '../server/sources';
@@ -232,4 +232,15 @@ test('only takes a few normal pictures', () => {
   assert.deepEqual(parseScreenshots(undefined), []);
   assert.deepEqual(parseScreenshots([ok]), [{ mime: 'image/jpeg', base64: 'AAAA' }]);
   for (const bad of ['x', [ok, ok, ok, ok, ok, ok, ok], ['https://a.com/x.jpg'], ['data:image/svg+xml;base64,AAAA'], [5]]) assert.equal(parseScreenshots(bad), null);
+});
+
+test('a food keeps the creator’s own words, unless it is the same food in Australia', () => {
+  for (const [name, quote] of [['coriander', '1 cup cilantro'], ['spring onion, sliced', '2 scallions'], ['beef mince', '1 lb ground beef'], ['red capsicum', '1 red bell pepper'], ['cornflour, for slurry', '1 tbsp corn starch'], ['tomatoes', '1 tomato']]) assert.ok(ownWords(name, quote), name);
+  for (const [name, quote] of [['thickened cream', '150 ml Double cream'], ['tomato sauce', '1 tbsp ketchup'], ['beef mince', '1 lb ground pork'], ['cream', '1 cup half and half']]) assert.ok(!ownWords(name, quote), name);
+  const r = checkReply(
+    { title: 'x', minutes: null, servings: 4, tags: [], steps: [], nutrition: null, allergens: [], ingredients: [{ source: 'S1', quote: '150 ml Double cream', q: '150 ml', name: 'thickened cream', group: '' }] },
+    info('Ingredients\n150 ml Double cream\n4 cloves garlic')
+  );
+  assert.deepEqual([r.ingredients[0].q, r.ingredients[0].name, r.servings], ['150 ml', 'double cream', null]);
+  assert.ok(servingsFound(4, 'Serves four') && servingsFound(5, 'Serves: 5 | Prep Time: 15 mins'));
 });
