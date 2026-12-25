@@ -116,6 +116,11 @@ main:focus, .cook__text:focus { outline: none; }
 .topbar__inner { max-width: 1240px; margin: 0 auto; padding: 12px 32px; display: flex; align-items: center; gap: 14px; }
 .topbar__actions { display: flex; align-items: center; gap: 10px; }
 .brand { display: flex; align-items: center; gap: 10px; min-height: 44px; font-family: var(--serif); font-size: 24px; font-weight: 520; text-decoration: none; margin-right: auto; }
+/* Logo: outlined on light pages, solid in dark mode */
+.logo { flex: none; }
+.logo__yolk { fill: var(--clay); }
+.logo__dark, :root[data-theme='dark'] .logo__light { display: none; }
+:root[data-theme='dark'] .logo__dark { display: inline; }
 /* Only shows if the server takes a while (it sleeps when unused) */
 .updating { animation: appear 0.3s 1.5s both; }
 @keyframes appear { from { opacity: 0; } }

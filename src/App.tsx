@@ -21,7 +21,8 @@ import { PrintRecipe, PrintWeek } from './components/PrintSheet';
 import { BackLink } from './components/BackLink';
 import { ToastBar } from './components/ToastBar';
 import { Gate } from './components/Gate';
-import { IconBowl, IconCalendar, IconCart, IconMoon, IconPlus, IconSun } from './components/Icons';
+import { Logo } from './components/Logo';
+import { IconCalendar, IconCart, IconEgg, IconMoon, IconPlus, IconSun } from './components/Icons';
 
 // A link handed over in the address (cookmark/?add=https://...), e.g. by an iPhone shortcut.
 const handedOver = new URLSearchParams(window.location.search).get('add') ?? '';
@@ -145,7 +146,7 @@ export default function App() {
         <header className="topbar">
           <div className="topbar__inner">
             <a className="brand" href={href.library}>
-              <IconBowl size={26} className="clay" strokeWidth={1.6} />
+              <Logo />
               <span>Cookmark</span>
             </a>
             {busy && (
@@ -203,7 +204,7 @@ export default function App() {
 
         <nav className="tabbar" aria-label="Main">
           <a {...tab('library')}>
-            <IconBowl size={24} />
+            <IconEgg size={24} />
             Recipes
           </a>
           <a {...tab('week')}>

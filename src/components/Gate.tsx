@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { Status } from '../lib/store';
-import { IconBowl } from './Icons';
+import { Logo } from './Logo';
 
 interface Props {
   status: Exclude<Status, 'ready'>;
@@ -25,7 +25,7 @@ export function Gate({ status, onLogin, onRetry }: Props) {
     <main className="gate">
       <div className="gate__card">
         <div className="brand">
-          <IconBowl size={26} className="clay" strokeWidth={1.6} />
+          <Logo />
           <span>Cookmark</span>
         </div>
 

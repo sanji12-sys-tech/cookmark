@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { IconBowl } from './Icons';
+import { IconEgg } from './Icons';
 
 interface Props {
   src?: string;
@@ -18,7 +18,7 @@ export function Photo({ src, tint, alt, className = '', label = 'No photo yet', 
   }
   return (
     <div className={`photo photo--empty ${className}`} style={{ background: tint }} role="img" aria-label={`${alt}: ${label}`}>
-      <IconBowl size={iconSize} strokeWidth={1.2} />
+      <IconEgg size={iconSize} strokeWidth={1.2} />
       {label && <span>{label}</span>}
     </div>
   );

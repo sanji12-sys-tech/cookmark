@@ -17,12 +17,12 @@ function base({ size = 16, ...rest }: P) {
   };
 }
 
-export const IconBowl = (p: P) => (
+/** The logo's egg in one colour, for the Recipes tab and recipes without a photo. */
+export const IconEgg = (p: P) => (
   <svg {...base(p)}>
-    <path d="M3 11h18a9 9 0 0 1-18 0z" />
-    <path d="M8 7c0-1.5 1-2 1-3.5" />
-    <path d="M12 7c0-1.5 1-2 1-3.5" />
-    <path d="M16 7c0-1.5 1-2 1-3.5" />
+    <path d="M15.75 3C12.75 3.4 10.1 2.4 7.5 3.4C4.3 4.7 3 7.5 3.4 10.3C3.75 13.1 2.1 14.6 3 16.9C4.1 19.5 6.4 18.9 8.6 20.3C10.7 21.6 12.9 21.6 15.4 20.1C17.6 18.8 19.9 18.9 20.8 16.3C21.6 13.9 20.3 12 20.6 8.25Z" />
+    <path d="M15.75 3V6.4A1.85 1.85 0 0 0 17.6 8.25H20.6" />
+    <circle cx="11.6" cy="13.1" r="3.6" />
   </svg>
 );
 export const IconPlus = (p: P) => (
