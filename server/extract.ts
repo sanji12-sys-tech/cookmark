@@ -152,6 +152,7 @@ export function checkReply(p: Reply, info: LinkInfo): Extracted {
   const missed = info.texts
     .filter((s) => kept.filter((i) => i.source === s.id).length > kept.length / 2)
     .flatMap((s) => s.recipe?.ingredients ?? findTextRecipe(s.text).ingredients.map((i) => i.line))
+    .filter((line) => !p.steps.some((s) => quoteFound(line, s.quote) || quoteFound(s.quote, line))) // "Bake at 190C" is a step
     .filter((line) => !quotes.some((q) => normalise(line).includes(q) || q.includes(normalise(line))));
   return {
     title: (p.title || info.title).slice(0, 120),

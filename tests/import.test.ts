@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { amountFound, checkIngredients, namesFood, quoteFound, ownWords, servingsFound } from '../server/verify';
 import { findPageRecipe, findTextRecipe, isoMinutes } from '../server/recipePage';
+import { doubts } from '../server/doubts';
 import { disagreements, parseScreenshots, withoutComments } from '../server/screenshots';
 import { readTikTok, recipeLinks, sourceOf, vttText, youtubeId, type LinkInfo } from '../server/sources';
 import { checkReply, readWithoutAi } from '../server/extract';
@@ -243,4 +244,17 @@ test('a food keeps the creator’s own words, unless it is the same food in Aust
   );
   assert.deepEqual([r.ingredients[0].q, r.ingredients[0].name, r.servings], ['150 ml', 'double cream', null]);
   assert.ok(servingsFound(4, 'Serves four') && servingsFound(5, 'Serves: 5 | Prep Time: 15 mins'));
+});
+
+test('unclear ingredients ask to be double-checked, clear ones don’t', () => {
+  const ing = (q: string, name: string, from: 'captions' | 'description' | 'screenshot' = 'description') => ({ q, name, quote: `${q} ${name}`.trim(), from });
+  assert.deepEqual(doubts({ ingredients: [ing('500 g', 'beef'), ing('', 'salt, to taste'), ing('', 'black pepper'), ing('', 'spring onions, to serve')] }), []);
+  const spoken = doubts({ ingredients: [ing('', 'soy sauce', 'captions'), ing('', 'honey', 'captions')] });
+  assert.match(spoken.join('\n'), /spoken in the video[^]*No amount was found for: soy sauce; honey\./);
+  // The sentence also mentions salt, but it's the chicken that has no amount.
+  assert.match(doubts({ ingredients: [{ q: '', name: 'chicken', quote: 'Season the chicken with salt and pepper', from: 'description' }] }).join(), /No amount was found for: chicken\./);
+  const shot = doubts({ ingredients: [ing('2 tbsp', 'honey', 'screenshot')], shots: { text: '2 tbsp honey\n[unclear] garlic', second: '3 tbsp honey' } });
+  assert.match(shot.join('\n'), /Hard to read in your screenshots: 2 tbsp honey[^]*couldn’t be read/);
+  assert.match(doubts({ ingredients: [ing('1', 'egg')], dropped: ['cream'], missed: ['2 tbsp oil'] }).join('\n'), /2 tbsp oil[^]*cream/);
+  assert.deepEqual(doubts({ ingredients: [], dropped: ['cream'] }), []);
 });

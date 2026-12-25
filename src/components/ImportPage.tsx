@@ -179,7 +179,7 @@ export function ImportPage({ recheck, startLink = '', onSave, onCancel }: Props)
                 {!found && (
                   <p>
                     {recheck ? 'Your saved recipe hasn’t changed. ' : 'Nothing has been guessed. '}
-                    Open the recipe page or the video’s transcript, copy the text and paste it below, or add a screenshot of it.
+                    Open the recipe page or the video’s transcript, copy the text and paste it below, or add a screenshot of it. If it’s only shown in the video, watch it and type the ingredients in.
                   </p>
                 )}
                 <ul className="sources">
@@ -213,6 +213,7 @@ export function ImportPage({ recheck, startLink = '', onSave, onCancel }: Props)
                     </li>
                   ))}
                 </ul>
+                {found > 0 && draft.check.length > 0 && <DoubleCheck draft={draft} hasShots={shots.length > 0} />}
                 {draft.warnings.map((w, i) => (
                   <p key={i} className="small">
                     {w}
@@ -286,6 +287,26 @@ function toSeed(d: ImportDraft, old?: Recipe): FormSeed {
     allergens: d.allergens,
     sources
   };
+}
+
+/** Shown whenever an ingredient or amount isn't certain: what to look at, and where. */
+function DoubleCheck({ draft, hasShots }: { draft: ImportDraft; hasShots: boolean }) {
+  const against = draft.link ? (draft.source === 'Web' ? 'the recipe page' : 'the video') : hasShots ? 'your screenshots' : 'the original';
+  return (
+    <div className="changes double-check" role="note">
+      <p className="strong">Double-check the ingredients against {against}</p>
+      <ul>
+        {draft.check.map((c, n) => (
+          <li key={n}>{c}</li>
+        ))}
+      </ul>
+      {draft.link && (
+        <a className="btn" href={draft.link} target="_blank" rel="noopener noreferrer">
+          Open {against}
+        </a>
+      )}
+    </div>
+  );
 }
 
 /** What a re-check would change about the saved ingredients. */

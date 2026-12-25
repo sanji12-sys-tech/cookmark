@@ -114,7 +114,9 @@ export interface ImportDraft {
   sources: (RecipeSource & { used: boolean })[];
   /** Places that probably have the recipe but don't let Cookmark in. */
   blocked: { label: string; url: string }[];
-  /** Notes for the user, e.g. what was left out and why. */
+  /** What isn't certain about the ingredients, for the user to compare with the video. Empty when all is clear. */
+  check: string[];
+  /** Other notes for the user. */
   warnings: string[];
 }
 

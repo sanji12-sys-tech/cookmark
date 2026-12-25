@@ -1,7 +1,8 @@
 import 'dotenv/config';
 import express from 'express';
 import { gatherLink, sourceOf } from './sources';
-import { disagreements, parseScreenshots, readScreenshots, type Reading } from './screenshots';
+import { parseScreenshots, readScreenshots, type Reading } from './screenshots';
+import { doubts } from './doubts';
 import Anthropic from '@anthropic-ai/sdk';
 import { extractRecipe, readWithoutAi } from './extract';
 import { fetchImage, findDish, toDataUrl, type FetchedImage } from './photo';
@@ -212,6 +213,7 @@ app.post('/api/import', async (req, res, next) => {
       allergens: [],
       sources: [],
       blocked: info.blocked,
+      check: [],
       warnings: [...info.notes]
     };
 
@@ -232,11 +234,9 @@ app.post('/api/import', async (req, res, next) => {
       if (!info.texts.length) return;
       if (key) {
         try {
-          const { dropped, amountCleared, missed, ...x } = await extractRecipe(info, key, MODEL);
+          const { dropped, amountCleared: _, missed, ...x } = await extractRecipe(info, key, MODEL);
           Object.assign(draft, x, { title: x.title || draft.title });
-          if (dropped.length) draft.warnings.push(`Left out because the source doesn’t mention them: ${dropped.join(', ')}.`);
-          if (amountCleared.length) draft.warnings.push(`The source doesn’t give an amount for: ${amountCleared.join(', ')}.`);
-          if (missed.length) draft.warnings.push(`Also in the creator’s list, in case you need them: ${missed.join('; ')}.`);
+          draft.check = doubts({ ingredients: draft.ingredients, dropped, missed, shots });
           return;
         } catch (e) {
           console.error('AI extraction failed:', e);
@@ -249,19 +249,13 @@ app.post('/api/import', async (req, res, next) => {
       const plain = readWithoutAi(info, parseIngredientLine);
       if (plain) {
         Object.assign(draft, plain);
-        draft.warnings.push('The ingredients were copied straight from the source instead. Compare them with it, in case a line was missed.');
+        draft.check = doubts({ ingredients: draft.ingredients, shots, plain: true });
       }
     };
 
     await Promise.all([cover(), read()]);
     const used = new Set(draft.ingredients.map((i) => i.from));
-    if (shots && used.has('screenshot')) {
-      const { check, onlySecond } = disagreements(draft.ingredients.filter((i) => i.from === 'screenshot'), shots);
-      if (check.length) draft.warnings.push(`Hard to read, so check these against your screenshots: ${check.join('; ')}.`);
-      if (onlySecond.length) draft.warnings.push(`Might also be in your screenshots: ${onlySecond.join('; ')}.`);
-    }
     draft.sources = info.texts.map(({ kind, label, url: u }) => ({ kind, label, ...(u ? { url: u } : {}), used: used.has(kind) }));
-    if (used.size === 1 && used.has('viewer-comment')) draft.warnings.push('These ingredients come from a viewer’s comment, not from the creator.');
     res.json(draft);
   } catch (e) {
     next(e);
