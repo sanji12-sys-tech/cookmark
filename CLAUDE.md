@@ -1,6 +1,6 @@
 # Cookmark: notes for Claude Code
 
-Personal recipe app: save recipes from YouTube (Facebook/Instagram import was removed: they block readers; old saved recipes may still carry those sources), plan the week, export a shopping list.
+Personal recipe app: save recipes from YouTube, TikTok and recipe pages (Facebook/Instagram links are deliberately not opened: their rules forbid it; old saved recipes may still carry those sources), plan the week, export a shopping list.
 The owner is learning to code; explain changes in plain language and keep commits small with clear messages.
 
 ## Commands
@@ -26,6 +26,7 @@ The owner is learning to code; explain changes in plain language and keep commit
 - Max 4 photos per recipe (`MAX_PHOTOS`).
 
 ## Behaviour to keep
+- TikTok links are read from the public page's own data (`readTikTok` in `server/sources.ts`), one at a time, when the owner asks. The owner chose this knowing TikTok's terms discourage it. If TikTok blocks it, don't work around the block (no fake browser names, proxies or logins): say so, and take the feature out if it stays broken.
 - **Never invent ingredients.** This is the owner's top rule. Each imported ingredient needs an exact quote from a source, and `server/verify.ts` drops any that don't match and says so. Nothing found means an empty list. Don't loosen this, and don't let the AI "fill gaps". A blocked site isn't bypassed: name it and let the owner paste the text.
 - Recipes imported before this check have no `sources` and show a "Check the source" prompt. Never change them without the owner pressing Save.
 - Minutes or servings of 0 mean "not given". Show that, don't make up a number.

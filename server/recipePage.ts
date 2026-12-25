@@ -130,6 +130,37 @@ export interface TextRecipe {
  * under "Method" or numbered 1, 2, 3. Lines are copied, never reworded.
  */
 export function findTextRecipe(text: string): TextRecipe {
+  const found = underHeadings(text);
+  return found.ingredients.length ? found : underHeadings(withHeading(text));
+}
+
+/**
+ * Short captions often go straight into the list. When 4 or more lines in a
+ * row are clearly ingredients, this puts a heading above them. Anything around
+ * the list is left out, since without a heading it can't be told apart.
+ */
+function withHeading(text: string): string {
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  // "0:45 Cook the rice" is a time in the video, and "3. Stir" a step.
+  const sure = lines.map((l) => looksLikeIngredient(tidyLine(l)) && !/^\W*\d+(?::\d|\s*[.)]\s)/.test(l));
+  let best: string[] = [];
+  let count = 0;
+  for (let i = 0; i < lines.length; i++) {
+    if (!sure[i]) continue;
+    let end = i;
+    // One short line between two sure ones is part of the list, like "Salt".
+    while (sure[end + 1] || (sure[end + 2] && lines[end + 1].length < 40)) end += sure[end + 1] ? 1 : 2;
+    const run = lines.slice(i, end + 1);
+    const amounts = run.filter((l) => AMOUNT.test(l)).length;
+    if (amounts >= 3 && run.length >= 4 && amounts > count) [best, count] = [run, amounts];
+    i = end;
+  }
+  if (!best.length) return '';
+  const method = lines.findIndex((l) => HEAD_STEPS.test(tidyLine(l)));
+  return ['Ingredients', ...best, ...(method < 0 ? [] : lines.slice(method))].join('\n');
+}
+
+function underHeadings(text: string): TextRecipe {
   const none: TextRecipe = { ingredients: [], steps: [], minutes: null, servings: null };
   const out: TextRecipe = { ...none, ingredients: [], steps: [] };
   const lines = text.split(/\r?\n/).map((l) => l.trim());

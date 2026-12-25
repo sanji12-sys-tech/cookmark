@@ -120,7 +120,7 @@ export function ImportPage({ recheck, startLink = '', onSave, onCancel }: Props)
                 </p>
               )}
               <div className="field">
-                <label htmlFor="link">YouTube video or recipe page</label>
+                <label htmlFor="link">YouTube, TikTok or recipe page</label>
                 <span className="row wrap gap">
                   <input
                     id="link"
@@ -129,7 +129,7 @@ export function ImportPage({ recheck, startLink = '', onSave, onCancel }: Props)
                     value={link}
                     onChange={(e) => setLink(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), read())}
-                    placeholder="https://www.youtube.com/watch?v=…"
+                    placeholder="https://…"
                     disabled={busy}
                   />
                   {!link && (
@@ -154,12 +154,12 @@ export function ImportPage({ recheck, startLink = '', onSave, onCancel }: Props)
               <div>{readButton('Read the recipe')}</div>
               <div className="hint-box" role={busy ? 'status' : undefined}>
                 {busy ? (
-                  <p>Reading the description, the creator’s recipe link, the comments and any published captions. This can take up to a minute.</p>
+                  <p>Reading what the creator wrote, their recipe link and any captions. This can take up to a minute.</p>
                 ) : (
                   <>
                     <p className="strong">Only what’s really written</p>
                     <p className="small">
-                      Cookmark reads the video’s description, the creator’s recipe link, the comments and any published captions. Every ingredient has to match words found there. Anything that doesn’t is left out, and you’re told.
+                      Cookmark reads the video’s description or caption, the creator’s recipe link, YouTube comments and any subtitles it can open. Every ingredient has to match words found there. Anything that doesn’t is left out, and you’re told.
                     </p>
                   </>
                 )}

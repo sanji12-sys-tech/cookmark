@@ -1,4 +1,4 @@
-import { Blocked, fetchPage } from './web';
+import { Blocked, fetchPage, fetchText } from './web';
 import { decodeEntities, findPageRecipe, htmlToText, ingredientLines, type PageRecipe } from './recipePage';
 import type { RecipeSource, Source } from '../src/types';
 
@@ -8,6 +8,8 @@ import type { RecipeSource, Source } from '../src/types';
 //   2. the recipe page the description links to
 //   3. comments: the creator's own, plus any that write the recipe out
 //   4. the captions, when YouTube allows it (it usually doesn't)
+// For a TikTok it's the caption, the recipe page it links to and the subtitles.
+// Instagram and Facebook tell apps to stay out, so their links aren't opened.
 // Pages that refuse outside readers are reported, so you can paste them in.
 
 /** One piece of text the AI may read, with a short id ("S1") it must point to. */
@@ -47,6 +49,7 @@ export function sourceOf(url: string): Source {
   const h = hostOf(url);
   if (onSite(h, ['instagram.com', 'instagr.am'])) return 'Instagram';
   if (onSite(h, ['facebook.com', 'fb.watch', 'fb.com'])) return 'Facebook';
+  if (onSite(h, ['tiktok.com'])) return 'TikTok';
   if (onSite(h, ['youtube.com', 'youtu.be', 'youtube-nocookie.com'])) return 'YouTube';
   return 'Web';
 }
@@ -110,6 +113,29 @@ async function readRecipePage(url: string): Promise<{ url: string; text: string;
   const at = text.search(/^.{0,20}ingredients/im);
   if (at < 0 || ingredientLines(text) < 3) return null;
   return { url: page.url, text: text.slice(Math.max(0, at - 500), at + 9000), html: page.html };
+}
+
+const blankInfo = (source: Source, url: string): LinkInfo => ({ source, url, title: '', creator: '', photos: [], texts: [], blocked: [], notes: [] });
+
+/** Adds a piece of text to what was found, unless it's empty. */
+function addText(info: LinkInfo, kind: SourceText['kind'], label: string, text: string, more: Partial<SourceText> = {}) {
+  if (text.trim()) info.texts.push({ id: `S${info.texts.length + 1}`, kind, label, text, ...more });
+}
+
+/** Opens the recipe pages a creator links to. Ones that refuse are listed in `blocked`. */
+async function addLinkedPages(info: LinkInfo, written: string) {
+  const pages = await Promise.all(
+    recipeLinks(written, info.creator).map(async (link) => {
+      try {
+        return await readRecipePage(link);
+      } catch (e) {
+        if (e instanceof Blocked) info.blocked.push({ label: hostOf(link), url: link });
+        else console.warn(`Couldn't read ${link}:`, e instanceof Error ? e.message : e);
+        return null;
+      }
+    })
+  );
+  for (const p of pages) if (p) addText(info, 'page', hostOf(p.url), p.text, { url: p.url, recipe: p.recipe });
 }
 
 // --- YouTube --------------------------------------------------------------
@@ -192,7 +218,7 @@ async function officialApi(id: string, key: string): Promise<{ title: string; cr
 
 async function youtube(url: string, id: string): Promise<LinkInfo> {
   const watch = `https://www.youtube.com/watch?v=${id}`;
-  const info: LinkInfo = { source: 'YouTube', url, title: '', creator: '', photos: [], texts: [], blocked: [], notes: [] };
+  const info = blankInfo('YouTube', url);
   const key = process.env.YOUTUBE_API_KEY;
   const [official, about, html] = await Promise.all([
     key ? officialApi(id, key).catch((e) => (console.error(e instanceof Error ? e.message : e), null)) : null,
@@ -226,34 +252,105 @@ async function youtube(url: string, id: string): Promise<LinkInfo> {
   // Viewers sometimes write the recipe out. Only keep comments that really look like a list.
   const byViewers = comments.filter((c) => !c.byCreator && ingredientLines(c.text) >= 4).slice(0, 2).map((c) => c.text);
 
-  const links = recipeLinks([description, ...byCreator].join('\n'), info.creator);
-  const pages = await Promise.all(
-    links.map(async (link) => {
-      try {
-        return await readRecipePage(link);
-      } catch (e) {
-        if (e instanceof Blocked) info.blocked.push({ label: hostOf(link), url: link });
-        else console.warn(`Couldn't read ${link}:`, e instanceof Error ? e.message : e);
-        return null;
-      }
-    })
-  );
+  await addLinkedPages(info, [description, ...byCreator].join('\n'));
+  addText(info, 'description', 'Video description', description, { url: watch });
+  addText(info, 'creator-comment', 'Creator’s comment', byCreator.join('\n\n'), { url: watch });
+  addText(info, 'captions', 'What’s said in the video', spoken, { url: watch });
+  addText(info, 'viewer-comment', 'A viewer’s comment', byViewers.join('\n\n'), { url: watch });
+  return info;
+}
 
-  const add = (kind: SourceText['kind'], label: string, text: string, more: Partial<SourceText> = {}) => {
-    if (text.trim()) info.texts.push({ id: `S${info.texts.length + 1}`, kind, label, text, ...more });
+// --- TikTok -----------------------------------------------------------------
+
+export interface TikTokPost {
+  caption: string;
+  creator: string;
+  cover: string;
+  /** Address of the subtitles, or ''. */
+  subtitles: string;
+}
+
+/** The post in a TikTok page's own data. 'gone' if it's private or removed, null if the page has no post in it. */
+export function readTikTok(html: string): TikTokPost | 'gone' | null {
+  type Item = {
+    desc?: string;
+    contents?: { desc?: string }[];
+    author?: { nickname?: string; uniqueId?: string };
+    video?: { cover?: string; subtitleInfos?: { Url?: string; LanguageCodeName?: string }[] };
+    imagePost?: { images?: { imageURL?: { urlList?: string[] } }[] };
   };
-  for (const p of pages) if (p) add('page', hostOf(p.url), p.text, { url: p.url, recipe: p.recipe });
-  add('description', 'Video description', description, { url: watch });
-  add('creator-comment', 'Creator’s comment', byCreator.join('\n\n'), { url: watch });
-  add('captions', 'What’s said in the video', spoken, { url: watch });
-  add('viewer-comment', 'A viewer’s comment', byViewers.join('\n\n'), { url: watch });
+  let detail: { statusCode?: number; itemInfo?: { itemStruct?: Item } } | undefined;
+  try {
+    const json = html.match(/<script[^>]+id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/)?.[1];
+    detail = JSON.parse(json ?? 'null')?.__DEFAULT_SCOPE__?.['webapp.video-detail'];
+  } catch {
+    return null;
+  }
+  const item = detail?.itemInfo?.itemStruct;
+  if (!item) return detail?.statusCode ? 'gone' : null;
+  // `contents` keeps the caption's line breaks; `desc` runs it all together.
+  const lines = (item.contents ?? []).map((c) => c.desc ?? '').join('\n');
+  const subs = (item.video?.subtitleInfos ?? []).filter((s) => s.Url);
+  return {
+    caption: (lines.trim() ? lines : item.desc ?? '').trim(),
+    creator: item.author?.nickname || item.author?.uniqueId || '',
+    cover: item.video?.cover || item.imagePost?.images?.[0]?.imageURL?.urlList?.[0] || '',
+    subtitles: (subs.find((s) => /^en/i.test(s.LanguageCodeName ?? '')) ?? subs[0])?.Url ?? ''
+  };
+}
+
+/** Subtitles without their times: just the words. */
+export const vttText = (vtt: string) =>
+  decodeEntities(
+    vtt
+      .split(/\r?\n/)
+      .filter((l) => l.trim() && !/^(?:WEBVTT|NOTE\b|\d+$)|-->/.test(l.trim()))
+      .join(' ')
+      .replace(/<[^>]+>/g, '')
+  )
+    .replace(/\s+/g, ' ')
+    .trim();
+
+async function tiktok(url: string): Promise<LinkInfo> {
+  const info = blankInfo('TikTok', url);
+  let page: { url: string; html: string };
+  try {
+    page = await fetchPage(url);
+  } catch (e) {
+    console.warn('TikTok not read:', e instanceof Error ? e.message : e);
+    info.blocked.push({ label: 'this TikTok', url });
+    return info;
+  }
+  // Short links lead to the full address; the part after "?" is only tracking.
+  const at = new URL(page.url);
+  if (!onSite(hostOf(page.url), ['tiktok.com']) || !/\/(?:video|photo)\/\d+/.test(at.pathname)) {
+    info.notes.push('That TikTok link doesn’t lead to a video. In TikTok, open the video, tap Share, then Copy link.');
+    return info;
+  }
+  info.url = at.origin + at.pathname;
+  const post = readTikTok(page.html);
+  if (post === 'gone') {
+    info.notes.push('TikTok says this video is private or has been removed.');
+    return info;
+  }
+  if (!post) {
+    info.blocked.push({ label: 'this TikTok', url: info.url });
+    return info;
+  }
+  info.creator = post.creator;
+  info.title = post.caption.split('\n')[0].replace(/#\S+/g, '').trim().slice(0, 100);
+  if (post.cover) info.photos = [post.cover];
+  const spoken = post.subtitles ? await fetchText(post.subtitles).then(vttText).catch((e) => (console.warn('TikTok subtitles not read:', e instanceof Error ? e.message : e), '')) : '';
+  await addLinkedPages(info, post.caption);
+  addText(info, 'description', 'TikTok caption', post.caption, { url: info.url });
+  addText(info, 'captions', 'What’s said in the video', spoken, { url: info.url });
   return info;
 }
 
 // --- Any other recipe website ---------------------------------------------
 
 async function website(url: string): Promise<LinkInfo> {
-  const info: LinkInfo = { source: 'Web', url, title: '', creator: hostOf(url), photos: [], texts: [], blocked: [], notes: [] };
+  const info: LinkInfo = { ...blankInfo('Web', url), creator: hostOf(url) };
   try {
     const p = await readRecipePage(url);
     if (!p) {
@@ -276,13 +373,14 @@ async function website(url: string): Promise<LinkInfo> {
 export async function gatherLink(url: string, pasted = ''): Promise<LinkInfo | null> {
   let info: LinkInfo;
   if (!url) {
-    info = { source: 'Web', url: '', title: '', creator: '', photos: [], texts: [], blocked: [], notes: [] };
+    info = blankInfo('Web', '');
   } else {
     const kind = sourceOf(url);
     const id = youtubeId(url);
     if (kind === 'YouTube' && id) info = await youtube(url, id);
+    else if (kind === 'TikTok') info = await tiktok(url);
     else if (kind === 'Web') info = await website(url);
-    else if (pasted) info = { source: kind, url, title: '', creator: '', photos: [], texts: [], blocked: [], notes: [] };
+    else if (pasted) info = blankInfo(kind, url);
     else return null;
   }
   if (pasted.trim()) {

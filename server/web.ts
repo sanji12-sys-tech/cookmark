@@ -32,14 +32,14 @@ async function assertPublic(u: URL) {
 /** The site said no (a robot check, a login, a paywall). We respect that and ask the user to paste instead. */
 export class Blocked extends Error {}
 
-/** Downloads a page's HTML, checking every redirect on the way. */
-export async function fetchPage(url: string, timeoutMs = 12000): Promise<{ url: string; html: string }> {
+/** Opens a web address, checking it and every redirect on the way. */
+export async function openPublic(url: string, accept: string, timeoutMs = 12000): Promise<{ url: string; res: Response }> {
   const signal = AbortSignal.timeout(timeoutMs);
   let u = new URL(url);
   for (let hop = 0; hop < 5; hop++) {
     await assertPublic(u);
     const res = await fetch(u, {
-      headers: { 'User-Agent': 'Cookmark/1.0 (personal recipe app)', Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'en-AU,en;q=0.9' },
+      headers: { 'User-Agent': 'Cookmark/1.0 (personal recipe app)', Accept: accept, 'Accept-Language': 'en-AU,en;q=0.9' },
       redirect: 'manual',
       signal
     });
@@ -50,15 +50,28 @@ export async function fetchPage(url: string, timeoutMs = 12000): Promise<{ url: 
     }
     if ([401, 402, 403, 429, 503].includes(res.status)) throw new Blocked(`HTTP ${res.status}`);
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    if (!/html/i.test(res.headers.get('content-type') ?? '')) throw new Error('Not a web page');
-    const chunks: Uint8Array[] = [];
-    let size = 0;
-    for await (const c of res.body as unknown as AsyncIterable<Uint8Array>) {
-      size += c.length;
-      if (size > MAX_BYTES) break;
-      chunks.push(c);
-    }
-    return { url: u.toString(), html: Buffer.concat(chunks).toString('utf8') };
+    return { url: u.toString(), res };
   }
   throw new Error('Too many redirects');
 }
+
+async function readText(res: Response): Promise<string> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const c of res.body as unknown as AsyncIterable<Uint8Array>) {
+    size += c.length;
+    if (size > MAX_BYTES) break;
+    chunks.push(c);
+  }
+  return Buffer.concat(chunks).toString('utf8');
+}
+
+/** Downloads a page's HTML. */
+export async function fetchPage(url: string): Promise<{ url: string; html: string }> {
+  const page = await openPublic(url, 'text/html,application/xhtml+xml');
+  if (!/html/i.test(page.res.headers.get('content-type') ?? '')) throw new Error('Not a web page');
+  return { url: page.url, html: await readText(page.res) };
+}
+
+/** Downloads a plain text file, such as a video's subtitles. */
+export const fetchText = async (url: string) => readText((await openPublic(url, 'text/vtt,text/plain,*/*')).res);

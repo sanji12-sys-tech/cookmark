@@ -12,7 +12,7 @@ import { join } from 'node:path';
 import { existsSync } from 'node:fs';
 
 // Cookmark's server: saves your recipes so every device sees the same ones,
-// reads YouTube links for "Paste a link" (the browser can't, and the API key
+// reads video and recipe links for "Paste a link" (the browser can't, and the API key
 // must stay off the page), and online also serves the website itself.
 
 const app = express();
@@ -148,9 +148,9 @@ app.get('/api/photos/:id', async (req, res, next) => {
 
 /** A plain-language reason the AI didn't answer, and what to do about it. */
 function aiProblem(e: unknown): string {
-  if (e instanceof Anthropic.AuthenticationError) return 'The AI key isn’t accepted any more. Make a new one at console.anthropic.com and put it in ANTHROPIC_API_KEY.';
+  if (e instanceof Anthropic.AuthenticationError) return 'The AI key isn’t accepted any more. Make a new one at platform.claude.com/keys/api-keys and put it in ANTHROPIC_API_KEY.';
   if (e instanceof Anthropic.RateLimitError) return 'The AI is busy right now. Try again in a minute.';
-  if (e instanceof Anthropic.APIError && /credit balance/i.test(e.message)) return 'Your Anthropic account is out of credit. Top it up at console.anthropic.com.';
+  if (e instanceof Anthropic.APIError && /credit balance/i.test(e.message)) return 'Your Anthropic account is out of credit. Top it up at platform.claude.com.';
   return 'The AI couldn’t read this one.';
 }
 
@@ -173,7 +173,7 @@ app.post('/api/import', async (req, res, next) => {
       title: info.title,
       creator: info.creator,
       source: info.source,
-      link: url,
+      link: info.url,
       minutes: null,
       servings: null,
       tags: [],
@@ -223,7 +223,7 @@ app.post('/api/import', async (req, res, next) => {
       const plain = readWithoutAi(info, parseIngredientLine);
       if (plain) {
         Object.assign(draft, plain);
-        draft.warnings.push('The ingredients were copied straight from the source instead.');
+        draft.warnings.push('The ingredients were copied straight from the source instead. Compare them with it, in case a line was missed.');
       }
     };
 

@@ -1,4 +1,4 @@
-export type Source = 'YouTube' | 'Facebook' | 'Instagram' | 'Web';
+export type Source = 'YouTube' | 'Facebook' | 'Instagram' | 'TikTok' | 'Web';
 
 export type Tag = 'filipino' | 'beef' | 'rice' | 'mealprep';
 
@@ -52,7 +52,7 @@ export interface Nutrition {
 export interface Recipe {
   id: string;
   title: string;
-  /** Who made it: the YouTube channel, Facebook page or Instagram account. */
+  /** Who made it: the YouTube channel, Facebook page, Instagram or TikTok account. */
   creator: string;
   source: Source;
   link: string;

@@ -54,7 +54,7 @@ A link ending in `?add=` plus a recipe's address opens the import with it filled
 
 ### Turn on the AI import
 
-1. Get an API key at [console.anthropic.com](https://console.anthropic.com) (it needs a little prepaid credit; one import costs a few cents or less).
+1. Create an API key at [platform.claude.com/keys/api-keys](https://platform.claude.com/keys/api-keys). For **Expires**, pick "Never" or a date far away; for **Scope**, pick your workspace, not "Organization". It needs a little prepaid credit; one import costs a few cents or less.
 2. Open `.env` and paste it after `ANTHROPIC_API_KEY=`.
 3. Restart `npm run dev`.
 
@@ -62,9 +62,11 @@ Without a key, "Paste a link" still copies ingredients that are clearly listed, 
 
 ## What the import reads
 
-YouTube videos, Shorts and recipe web pages. Facebook and Instagram block outside readers, so copy the caption and paste the text instead.
+YouTube videos and Shorts, TikTok videos, and recipe web pages. Facebook and Instagram tell outside apps to stay out, so Cookmark doesn't open their links: copy the caption and paste the text instead.
 
 For a YouTube video it looks at the description, the creator's recipe link, the comments (the creator's own first) and the captions. Some places can't be read by apps: YouTube usually keeps captions back, and some recipe sites block outside readers. Cookmark names the page it couldn't open, and you can copy the recipe from there and paste it in.
+
+For a TikTok it looks at the caption, the creator's recipe link and the subtitles. TikTok has no official way for apps to read captions and its terms say not to collect data from the site, so this reads one video at a time, only when you ask, and it may stop working.
 
 If the ingredients aren't written anywhere it can read, the list stays empty. It never guesses.
 

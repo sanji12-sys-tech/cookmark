@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { amountFound, checkIngredients, namesFood, quoteFound } from '../server/verify';
 import { findPageRecipe, findTextRecipe, isoMinutes } from '../server/recipePage';
-import { recipeLinks, sourceOf, youtubeId, type LinkInfo } from '../server/sources';
+import { readTikTok, recipeLinks, sourceOf, vttText, youtubeId, type LinkInfo } from '../server/sources';
 import { checkReply, readWithoutAi } from '../server/extract';
 import { isPublicIp } from '../server/web';
 import { parseIngredientLine } from '../src/lib/recipe';
@@ -174,4 +174,33 @@ test('splits a line into amount and name', () => {
     ['2-3 cloves garlic', '2-3 cloves', 'garlic'], ['2 eggs', '2', 'eggs'], ['salt to taste', '', 'salt to taste'], ['1 lemon', '1', 'lemon'], ['1 large onion', '1', 'large onion']
   ];
   for (const [line, q, name] of cases) assert.deepEqual(parseIngredientLine(line), { q, name });
+});
+
+const tiktokPage = (detail: object) =>
+  `<html><script id="__UNIVERSAL_DATA_FOR_REHYDRATION__" type="application/json">${JSON.stringify({ __DEFAULT_SCOPE__: { 'webapp.video-detail': detail } })}</script></html>`;
+
+test('reads a TikTok caption with its line breaks', () => {
+  const contents = ['Paprika chicken', '', '80 g Plain flour', '2 tbsp Paprika', 'Salt', '2 Chicken breasts', '150 ml Chicken stock', 'Have a go and let me know'].map((desc) => ({ desc }));
+  const post = readTikTok(tiktokPage({ statusCode: 0, itemInfo: { itemStruct: { desc: 'all on one line', contents, author: { nickname: 'Jon' }, video: { cover: 'https://c/x.jpg', subtitleInfos: [{ Url: 'https://s/fil', LanguageCodeName: 'fil-PH' }, { Url: 'https://s/en', LanguageCodeName: 'eng-US' }] } } } }));
+  assert.ok(post && post !== 'gone');
+  assert.deepEqual([post.creator, post.cover, post.subtitles], ['Jon', 'https://c/x.jpg', 'https://s/en']);
+  // No "Ingredients" heading, but still clearly a list. The chat after it isn't one.
+  assert.deepEqual(findTextRecipe(post.caption).ingredients.map((i) => i.line), ['80 g Plain flour', '2 tbsp Paprika', 'Salt', '2 Chicken breasts', '150 ml Chicken stock']);
+});
+
+test('a removed TikTok, or a page without one, gives nothing', () => {
+  assert.equal(readTikTok(tiktokPage({ statusCode: 10204, statusMsg: 'author_status' })), 'gone');
+  assert.equal(readTikTok('<html>Please verify</html>'), null);
+  assert.equal(readTikTok('<script id="__UNIVERSAL_DATA_FOR_REHYDRATION__">{broken</script>'), null);
+});
+
+test('video times and numbered steps are not an ingredient list', () => {
+  assert.deepEqual(findTextRecipe('0:00 Intro\n0:45 500 g beef\n2:10 2 cups rice\n3:30 1 tbsp oil\n5:00 Done').ingredients, []);
+  assert.deepEqual(findTextRecipe('1. Add 1 cup rice\n2. Add 2 cups water\n3. Add 1 tsp salt\n4. Add 1 tbsp oil').ingredients, []);
+});
+
+test('subtitles become plain words, and only real TikTok links count', () => {
+  assert.equal(vttText('WEBVTT\n\n1\n00:00:00.000 --> 00:00:02.000\nCoat the chicken\n\n2\n00:00:02.000 --> 00:00:04.000\nin <b>cornflour</b> &amp; salt'), 'Coat the chicken in cornflour & salt');
+  assert.equal(sourceOf('https://vm.tiktok.com/ZMabc/'), 'TikTok');
+  assert.equal(sourceOf('https://nottiktok.com/x'), 'Web');
 });

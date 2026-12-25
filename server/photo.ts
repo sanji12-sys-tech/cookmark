@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import { jsonSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/json-schema';
 import type { CropBox } from '../src/types';
+import { openPublic } from './web';
 
 // Fetches the recipe's cover photo and asks Claude where the finished dish is
 // in it, so the browser can crop in on the food instead of the creator.
@@ -10,20 +11,15 @@ export interface FetchedImage {
   mime: 'image/jpeg' | 'image/png' | 'image/webp';
 }
 
-export async function fetchImage(url: string, timeoutMs = 10000): Promise<FetchedImage | null> {
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), timeoutMs);
+export async function fetchImage(url: string): Promise<FetchedImage | null> {
   try {
-    const res = await fetch(url, { signal: ctrl.signal });
-    if (!res.ok) return null;
+    const { res } = await openPublic(url, 'image/jpeg,image/png,image/webp', 10000);
     const type = (res.headers.get('content-type') ?? '').split(';')[0].trim();
     if (type !== 'image/jpeg' && type !== 'image/png' && type !== 'image/webp') return null;
     const buf = Buffer.from(await res.arrayBuffer());
     return { base64: buf.toString('base64'), mime: type };
   } catch {
     return null;
-  } finally {
-    clearTimeout(t);
   }
 }
 

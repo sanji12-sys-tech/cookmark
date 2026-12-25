@@ -39,6 +39,7 @@ export function youtubeId(link: string): string {
 export function sourceOf(link: string): Source {
   if (/instagram\.com|instagr\.am/i.test(link)) return 'Instagram';
   if (/facebook\.com|fb\.watch|fb\.com/i.test(link)) return 'Facebook';
+  if (/tiktok\.com/i.test(link)) return 'TikTok';
   if (/youtube\.com|youtu\.be/i.test(link)) return 'YouTube';
   return 'Web';
 }
