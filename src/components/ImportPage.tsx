@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { ImportDraft, Recipe } from '../types';
+import { SCREENSHOTS_ON, type ImportDraft, type Recipe } from '../types';
 import { cropToFood } from '../lib/photos';
 import { ingredientKey, splitIngredient } from '../lib/ingredients';
 import { href } from '../lib/router';
@@ -38,7 +38,7 @@ export function ImportPage({ recheck, startLink = '', onSave, onCancel }: Props)
     const url = link.trim();
     const pasted = text.trim();
     if (url ? !/^https?:\/\/\S+$/i.test(url) : !pasted && !shots.length) {
-      setError(url ? 'That link isn’t complete. It should start with https://' : 'Add a link, a screenshot or the recipe’s text first.');
+      setError(url ? 'That link isn’t complete. It should start with https://' : `Add a link${SCREENSHOTS_ON ? ', a screenshot' : ''} or the recipe’s text first.`);
       return;
     }
     setError('');
@@ -143,7 +143,7 @@ export function ImportPage({ recheck, startLink = '', onSave, onCancel }: Props)
                   )}
                 </span>
               </div>
-              <Screenshots shots={shots} onChange={setShots} disabled={busy} />
+              {SCREENSHOTS_ON && <Screenshots shots={shots} onChange={setShots} disabled={busy} />}
               {showText ? (
                 textBox
               ) : (
@@ -164,7 +164,7 @@ export function ImportPage({ recheck, startLink = '', onSave, onCancel }: Props)
                   <>
                     <p className="strong">Only what’s really written</p>
                     <p className="small">
-                      Cookmark reads the video’s description or caption, the creator’s recipe link, YouTube comments and any subtitles it can open. Instagram and Facebook don’t let apps read their posts, so add screenshots of those instead. Every ingredient has to match words that were read. Anything that doesn’t is left out, and you’re told.
+                      Cookmark reads the video’s description or caption, the creator’s recipe link, YouTube comments and any subtitles it can open. Instagram and Facebook don’t let apps read their posts, so {SCREENSHOTS_ON ? 'add screenshots of those' : 'paste their caption as text'} instead. Every ingredient has to match words that were read. Anything that doesn’t is left out, and you’re told.
                     </p>
                   </>
                 )}
@@ -179,7 +179,7 @@ export function ImportPage({ recheck, startLink = '', onSave, onCancel }: Props)
                 {!found && (
                   <p>
                     {recheck ? 'Your saved recipe hasn’t changed. ' : 'Nothing has been guessed. '}
-                    Open the recipe page or the video’s transcript, copy the text and paste it below, or add a screenshot of it. If it’s only shown in the video, watch it and type the ingredients in.
+                    Open the recipe page or the video’s transcript, copy the text and paste it below{SCREENSHOTS_ON && ', or add a screenshot of it'}. If it’s only shown in the video, watch it and type the ingredients in.
                   </p>
                 )}
                 <ul className="sources">
@@ -233,7 +233,7 @@ export function ImportPage({ recheck, startLink = '', onSave, onCancel }: Props)
                     </ul>
                   </details>
                 )}
-                {(showText || shots.length > 0) && <Screenshots shots={shots} onChange={setShots} disabled={busy} />}
+                {SCREENSHOTS_ON && (showText || shots.length > 0) && <Screenshots shots={shots} onChange={setShots} disabled={busy} />}
                 {showText ? (
                   <>
                     {textBox}
@@ -249,7 +249,7 @@ export function ImportPage({ recheck, startLink = '', onSave, onCancel }: Props)
                   </>
                 ) : (
                   <button type="button" className="link-btn" onClick={() => setTextOpen(true)}>
-                    Add text or screenshots and read again
+                    {SCREENSHOTS_ON ? 'Add text or screenshots and read again' : 'Paste the recipe’s text and read again'}
                   </button>
                 )}
               </section>

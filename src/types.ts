@@ -122,6 +122,8 @@ export interface ImportDraft {
 
 export const MAX_PHOTOS = 4;
 export const MAX_SCREENSHOTS = 6;
+/** Reading screenshots is built but switched off until it's been tried on real Reels and Facebook posts. */
+export const SCREENSHOTS_ON: boolean = false;
 
 /** A box in a photo: left, top, width and height as fractions of the image. */
 export interface CropBox {

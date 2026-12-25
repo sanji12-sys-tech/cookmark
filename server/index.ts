@@ -9,7 +9,7 @@ import { fetchImage, findDish, toDataUrl, type FetchedImage } from './photo';
 import { openStore, storePhotos } from './store';
 import { isLoggedIn, login, loginRequired, requireLogin } from './auth';
 import type { ImportDraft, PlanEntry, Recipe } from '../src/types';
-import { MAX_SCREENSHOTS } from '../src/types';
+import { MAX_SCREENSHOTS, SCREENSHOTS_ON } from '../src/types';
 import { parseIngredientLine } from '../src/lib/recipe';
 import { join } from 'node:path';
 import { existsSync } from 'node:fs';
@@ -162,7 +162,7 @@ app.post('/api/import', async (req, res, next) => {
   try {
     const url = String(req.body?.url ?? '').trim();
     const pasted = String(req.body?.text ?? '').trim();
-    const images = parseScreenshots(req.body?.images);
+    const images = parseScreenshots(SCREENSHOTS_ON ? req.body?.images : undefined);
     if (!images) {
       res.status(400).json({ error: `Cookmark couldn’t use those screenshots. Add up to ${MAX_SCREENSHOTS} normal pictures and try again.` });
       return;
@@ -191,7 +191,7 @@ app.post('/api/import', async (req, res, next) => {
       res.status(400).json(
         shots
           ? { error: 'Cookmark found no recipe text in those screenshots. Make sure the ingredients are showing, and try again.' }
-          : { error: `${sourceOf(url)} doesn’t let apps read its posts. Open the post, take a screenshot of the full caption, and add it here.` }
+          : { error: `${sourceOf(url)} doesn’t let apps read its posts. ${SCREENSHOTS_ON ? 'Open the post, take a screenshot of the full caption, and add it here.' : 'Open the post, copy the caption, and paste it as text here. The link is saved with the recipe.'}` }
       );
       return;
     }
