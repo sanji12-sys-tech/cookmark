@@ -6,14 +6,17 @@ The owner is learning to code; explain changes in plain language and keep commit
 ## Commands
 - `npm run dev`: Vite web app (5173) + server (8787) together; Vite proxies `/api` to the server
 - `npm run build`: typecheck (`tsc -b`) + production build. Run it before committing.
+- `npm test`: the checks in `tests/` (import checking, amounts, shopping list, plan, search). Run it before committing too.
 - `npm start`: the server alone; it also serves `dist/` (this is what Render runs).
 
 ## Stack
 - React 18 + TypeScript + Vite, plain CSS in `src/styles.css` (no CSS framework)
 - Live site: Render free web service (`render.yaml`), auto-deploys on every push to `main`. Database: Neon Postgres via `DATABASE_URL`. The free service sleeps after ~15 min idle; the first visit then takes up to a minute.
-- Data lives on the server (`server/store.ts`): Postgres when `DATABASE_URL` is set (tables are created on start), else JSON + photo files in `data/` (gitignored). Photos are stored apart from recipes and served at `/api/photos/<id>`; data-URL photos are converted on save. `src/lib/store.ts` talks to `/api/*` and keeps the old IndexedDB data (`cookmark:v1`) only to offer "Move my recipes online". If you change the `Recipe` shape in `src/types.ts`, migrate saved recipes when loading.
+- Data lives on the server (`server/store.ts`): Postgres when `DATABASE_URL` is set (tables are created on start), else JSON + photo files in `data/` (gitignored). Photos are stored apart from recipes and served at `/api/photos/<id>`; data-URL photos are converted on save. `src/lib/store.ts` talks to `/api/*`, keeps a copy in IndexedDB (`cookmark:copy`) so the site opens offline, and queues changes until they can be sent. The older `cookmark:v1` data is only kept to offer "Move my recipes online". If you change the `Recipe` shape in `src/types.ts`, migrate saved recipes when loading.
 - Login: one password in `APP_PASSWORD` (`server/auth.ts`), with a signed cookie that lasts a year. No `APP_PASSWORD` means no login (local dev).
-- `server/` is Express run with `tsx`. `/api/import` gathers page info (`sources.ts`) then asks Claude (`extract.ts`, `@anthropic-ai/sdk`). Secrets (`ANTHROPIC_API_KEY`, `APP_PASSWORD`, `DATABASE_URL`) come from `.env` locally or Render's environment settings. They must never be sent to the browser or committed.
+- `server/` is Express run with `tsx`. `/api/import` gathers text (`sources.ts`, `recipePage.ts`, `web.ts`), asks Claude (`extract.ts`, `@anthropic-ai/sdk`), then checks the answer (`verify.ts`). `YOUTUBE_API_KEY` is optional. Secrets (`ANTHROPIC_API_KEY`, `APP_PASSWORD`, `DATABASE_URL`) come from `.env` locally or Render's environment settings. They must never be sent to the browser or committed.
+
+- Screens are hash routes (`src/lib/router.ts`). `public/sw.js` caches the site for offline use and never caches `/api` data (photos excepted).
 
 ## Design rules (Anthropic-style)
 - Colours: ivory `#FAF9F5` page, white cards, slate `#141413` text and primary buttons, clay `#D97757` as the one accent (icons, focus rings; never as text on white). Warm greys only. The one exception, at the owner's request: in the **PDF export only**, each aisle header has its own pastel band (`AISLE_COLOURS` in `lib/aisles.ts`, applied in the `@media print` styles). Keep these off the website.
@@ -23,6 +26,9 @@ The owner is learning to code; explain changes in plain language and keep commit
 - Max 4 photos per recipe (`MAX_PHOTOS`).
 
 ## Behaviour to keep
+- **Never invent ingredients.** This is the owner's top rule. Each imported ingredient needs an exact quote from a source, and `server/verify.ts` drops any that don't match and says so. Nothing found means an empty list. Don't loosen this, and don't let the AI "fill gaps". A blocked site isn't bypassed: name it and let the owner paste the text.
+- Recipes imported before this check have no `sources` and show a "Check the source" prompt. Never change them without the owner pressing Save.
+- Minutes or servings of 0 mean "not given". Show that, don't make up a number.
 - Shopping list items show every amount and which recipe it's for (`lib/shopping.ts`), grouped by supermarket aisle (`lib/aisles.ts`). Names are cleaned before merging (`lib/ingredients.ts`: notes move next to the amount, plurals and spellings match, salt-and-pepper splits in two, water is left off). Saved recipes are never rewritten.
 - The owner shops with the This week list on their iPhone. Ticks are kept in `localStorage` (`lib/ticks.ts`) until "Clear ticks". The search box matches ingredient names only. The bottom summary bar appears once half the items are ticked.
 - "Send to Apple Notes" shares `Grocery list.md` (`notesMarkdown` in `lib/shopping.ts`) through the share sheet, which needs https. The note is laid out like the PDF: `# Grocery list for this week`, the summary, `## Meals`, `## Shopping list`, bold aisle names, and `- [ ]` items. The file type is plain `text/plain` so iPhone Safari will share it; where sharing fails, the file is downloaded instead. The owner uses an iPhone (iOS 26) only, no Mac, and chose Markdown.

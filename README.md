@@ -2,10 +2,13 @@
 
 Save the recipes you find on YouTube, plan the week, and take one shopping list to the shops.
 
-- **Recipes**: photo cards (up to 4 photos each), search, and filters for 30 min or less, High protein, Filipino, Best with rice, Beef and Meal prep.
-- **Recipe page**: photos, ingredients, the video link, estimated nutrition per serving (calories, protein, carbs, fat, saturated fat, fibre, sugar, sodium) and allergens.
-- **This week**: your meals plus a combined shopping list, grouped by supermarket aisle, that shows what each ingredient is for. Export it as a PDF, or send it to Apple Notes as a Markdown note with tick boxes.
-- **Paste a link**: AI reads a YouTube link and fills in the name, creator, time, servings, photos, ingredients, nutrition and allergens. You check the result before saving.
+- **Paste a link**: Cookmark reads the video's description, the recipe page the creator links to, the comments and any captions it can open. Every ingredient has to match words found there, or it's left out and you're told. You check the result before saving.
+- **Recipes**: photo cards (up to 4 photos each), search by dish or ingredients, filters, sorting and favourites.
+- **Recipe page**: ingredients that scale with the servings, the method, your own notes, estimated nutrition per serving and allergens.
+- **Cook mode**: one step at a time in big text, with that step's ingredients and timers. The screen stays on where the phone allows it.
+- **This week**: put meals on days, or let Cookmark spread them out.
+- **Shopping**: one combined list by supermarket aisle, with totals and what each ingredient is for. Add your own items, export it as a PDF, or send it to Apple Notes with tick boxes.
+- **Works without a connection**: it opens from a copy on your device, and changes are sent when you're back online. Reading a new link needs a connection.
 
 Your recipes are saved on Cookmark's server, so your laptop and phone see the same ones. Online, the site is password-protected and saves to a database. On your laptop (`npm run dev`), it saves to the `data/` folder.
 
@@ -43,21 +46,29 @@ Then open **http://localhost:5173**.
 
 Run `npm run dev:phone` instead, then on your iPhone (same Wi-Fi) open **https://&lt;your PC's Wi-Fi IP&gt;:5173**. The terminal prints the address next to "Network". The first time, Safari warns that the certificate isn't trusted: tap **Show Details → visit this website**. It's your own PC's self-signed certificate, and https is what lets the iPhone share the shopping list file to Mail.
 
+### Put it on your iPhone home screen
+
+Open the online site in Safari, tap **Share → Add to Home Screen**. The home screen app has its own login and its own shopping ticks, separate from Safari.
+
+A link ending in `?add=` plus a recipe's address opens the import with it filled in, which is handy for an iPhone shortcut.
+
 ### Turn on the AI import
 
 1. Get an API key at [console.anthropic.com](https://console.anthropic.com) (it needs a little prepaid credit; one import costs a few cents or less).
 2. Open `.env` and paste it after `ANTHROPIC_API_KEY=`.
 3. Restart `npm run dev`.
 
-Without a key, "Paste a link" still fills in the title, creator and photos, and you type the rest. `.env` is in `.gitignore`, so your key never goes to GitHub.
+Without a key, "Paste a link" still copies ingredients that are clearly listed, but it doesn't estimate nutrition or allergens. `.env` is in `.gitignore`, so your key never goes to GitHub.
 
 ## What the import reads
 
-Only YouTube links (videos and Shorts) are supported for now. Facebook and Instagram block outside readers too often to be useful.
+YouTube videos, Shorts and recipe web pages. Facebook and Instagram block outside readers, so copy the caption and paste the text instead.
 
-| Platform | Title & creator | Photos | Ingredients |
-|---|---|---|---|
-| YouTube | Yes (official oEmbed) | 1 sharp cover, cropped by AI to the finished dish | From the description; AI fills gaps |
+For a YouTube video it looks at the description, the creator's recipe link, the comments (the creator's own first) and the captions. Some places can't be read by apps: YouTube usually keeps captions back, and some recipe sites block outside readers. Cookmark names the page it couldn't open, and you can copy the recipe from there and paste it in.
+
+If the ingredients aren't written anywhere it can read, the list stays empty. It never guesses.
+
+Optional: a free YouTube Data API key in `YOUTUBE_API_KEY` makes reading descriptions and comments more dependable, mostly for the online site.
 
 Nutrition and allergens are AI estimates, so always check labels when allergies matter.
 
@@ -65,10 +76,14 @@ Nutrition and allergens are AI estimates, so always check labels when allergies 
 
 ```
 src/
-  App.tsx                 screens + state wiring
-  components/             Library, RecipeCard, RecipeDetail, WeekView, NotesModal, AddRecipe, RecipeForm
-  lib/store.ts            loading and saving through the server
+  App.tsx                 puts the screens together
+  components/             one file per screen or part: Library, RecipePage, CookMode, ImportPage, WeekView, ShopView...
+  lib/store.ts            loading, saving, and the copy kept on your device
+  lib/router.ts           which screen is showing
+  lib/plan.ts             the week plan
   lib/shopping.ts         combined shopping list + Apple Notes text
+  lib/quantity.ts         scaling amounts and adding them up
+  lib/cook.ts, cooking.ts finding timers in steps, and running them
   lib/aisles.ts           which supermarket aisle each ingredient is in
   lib/recipe.ts           formatting, tags, nutrition tiles
   data/seed.ts            sample recipes for first run
@@ -77,11 +92,14 @@ server/
   index.ts                the API (recipes, photos, login, import) + serves the site
   store.ts                saving to the database (online) or data/ (laptop)
   auth.ts                 the password login
-  sources.ts              reads YouTube pages
-  extract.ts              asks Claude to turn the page into a recipe
+  sources.ts              gathers the text: description, comments, captions, linked page
+  recipePage.ts           finds the recipe in a web page or in plain text
+  web.ts                  opens web pages safely
+  extract.ts              asks Claude to pick out the recipe, with a quote for each ingredient
+  verify.ts               checks each quote against the text, and drops what doesn't match
+public/
+  sw.js                   lets the site open without a connection
+tests/                    run with npm test
 ```
 
-## Ideas for next
-
-- Assign meals to days (Mon–Sun)
-- Install it on your iPhone home screen (PWA)
+Run `npm test` and `npm run build` before saving changes to Git.
