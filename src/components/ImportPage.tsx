@@ -6,6 +6,7 @@ import { href } from '../lib/router';
 import { BackLink } from './BackLink';
 import { BLANK_SEED, RecipeForm, type FormSeed } from './RecipeForm';
 import { IconCheck, IconSpark } from './Icons';
+import { Screenshots } from './Screenshots';
 
 interface Props {
   /** An older recipe to read again from its link, or nothing to add a new one. */
@@ -18,12 +19,15 @@ interface Props {
 
 const keysOf = (list: { name: string }[]) => new Map(list.flatMap((i) => splitIngredient(i.name)).map((c) => [ingredientKey(c.name), c.name]));
 
-/** Add a recipe: from a link, from text you paste, or by typing it in. */
+const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** Add a recipe: from a link, screenshots or text you paste, or by typing it in. */
 export function ImportPage({ recheck, startLink = '', onSave, onCancel }: Props) {
   const [mode, setMode] = useState<'import' | 'manual'>('import');
   const [link, setLink] = useState(recheck?.link ?? startLink);
   const [text, setText] = useState('');
   const [textOpen, setTextOpen] = useState(false);
+  const [shots, setShots] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [draft, setDraft] = useState<ImportDraft | null>(null);
@@ -33,8 +37,8 @@ export function ImportPage({ recheck, startLink = '', onSave, onCancel }: Props)
   const read = async () => {
     const url = link.trim();
     const pasted = text.trim();
-    if (url ? !/^https?:\/\/\S+$/i.test(url) : !pasted) {
-      setError(url ? 'That link isn’t complete. It should start with https://' : 'Paste a link or the recipe’s text first.');
+    if (url ? !/^https?:\/\/\S+$/i.test(url) : !pasted && !shots.length) {
+      setError(url ? 'That link isn’t complete. It should start with https://' : 'Add a link, a screenshot or the recipe’s text first.');
       return;
     }
     setError('');
@@ -43,7 +47,7 @@ export function ImportPage({ recheck, startLink = '', onSave, onCancel }: Props)
       const res = await fetch('/api/import', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url, text: pasted, ...(recheck?.photos.length ? { photo: false } : {}) })
+        body: JSON.stringify({ url, text: pasted, ...(shots.length ? { images: shots } : {}), ...(recheck?.photos.length ? { photo: false } : {}) })
       }).catch(() => {
         throw new Error('Can’t reach Cookmark right now. Check your connection and try again.');
       });
@@ -100,7 +104,7 @@ export function ImportPage({ recheck, startLink = '', onSave, onCancel }: Props)
       {!recheck && !draft && (
         <div className="segmented" role="group" aria-label="How to add">
           <button type="button" aria-pressed={mode === 'import'} className={mode === 'import' ? 'is-on' : ''} onClick={() => setMode('import')}>
-            From a link or text
+            Read it for me
           </button>
           <button type="button" aria-pressed={mode === 'manual'} className={mode === 'manual' ? 'is-on' : ''} onClick={() => setMode('manual')}>
             Type it in
@@ -139,6 +143,7 @@ export function ImportPage({ recheck, startLink = '', onSave, onCancel }: Props)
                   )}
                 </span>
               </div>
+              <Screenshots shots={shots} onChange={setShots} disabled={busy} />
               {showText ? (
                 textBox
               ) : (
@@ -154,12 +159,12 @@ export function ImportPage({ recheck, startLink = '', onSave, onCancel }: Props)
               <div>{readButton('Read the recipe')}</div>
               <div className="hint-box" role={busy ? 'status' : undefined}>
                 {busy ? (
-                  <p>Reading what the creator wrote, their recipe link and any captions. This can take up to a minute.</p>
+                  <p>{shots.length ? 'Reading your screenshots twice, to catch misread amounts.' : 'Reading what the creator wrote, their recipe link and any captions.'} This can take up to a minute.</p>
                 ) : (
                   <>
                     <p className="strong">Only what’s really written</p>
                     <p className="small">
-                      Cookmark reads the video’s description or caption, the creator’s recipe link, YouTube comments and any subtitles it can open. Every ingredient has to match words found there. Anything that doesn’t is left out, and you’re told.
+                      Cookmark reads the video’s description or caption, the creator’s recipe link, YouTube comments and any subtitles it can open. Instagram and Facebook don’t let apps read their posts, so add screenshots of those instead. Every ingredient has to match words that were read. Anything that doesn’t is left out, and you’re told.
                     </p>
                   </>
                 )}
@@ -170,11 +175,11 @@ export function ImportPage({ recheck, startLink = '', onSave, onCancel }: Props)
           {draft && seed && (
             <>
               <section className="findings" aria-label="What Cookmark read">
-                <h2 className="heading">{found ? `Found ${found} ingredients${draft.steps.length ? ` and ${draft.steps.length} steps` : ''}` : 'No written ingredient list found'}</h2>
+                <h2 className="heading">{found ? `Found ${count(found, 'ingredient')}${draft.steps.length ? ` and ${count(draft.steps.length, 'step')}` : ''}` : 'No written ingredient list found'}</h2>
                 {!found && (
                   <p>
                     {recheck ? 'Your saved recipe hasn’t changed. ' : 'Nothing has been guessed. '}
-                    Open the recipe page or the video’s transcript, copy the text, and paste it below.
+                    Open the recipe page or the video’s transcript, copy the text and paste it below, or add a screenshot of it.
                   </p>
                 )}
                 <ul className="sources">
@@ -227,6 +232,7 @@ export function ImportPage({ recheck, startLink = '', onSave, onCancel }: Props)
                     </ul>
                   </details>
                 )}
+                {(showText || shots.length > 0) && <Screenshots shots={shots} onChange={setShots} disabled={busy} />}
                 {showText ? (
                   <>
                     {textBox}
@@ -236,13 +242,13 @@ export function ImportPage({ recheck, startLink = '', onSave, onCancel }: Props)
                       </p>
                     )}
                     <div className="row wrap gap">
-                      {readButton('Read again with this text')}
+                      {readButton('Read again')}
                       {found > 0 && <span className="small muted">This replaces what’s in the form below.</span>}
                     </div>
                   </>
                 ) : (
                   <button type="button" className="link-btn" onClick={() => setTextOpen(true)}>
-                    Paste the recipe’s text and read again
+                    Add text or screenshots and read again
                   </button>
                 )}
               </section>

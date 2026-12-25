@@ -27,7 +27,7 @@ export interface Step {
 }
 
 /** Where a recipe's ingredients were read from. */
-export type SourceKind = 'pasted' | 'page' | 'description' | 'creator-comment' | 'captions' | 'viewer-comment';
+export type SourceKind = 'pasted' | 'screenshot' | 'page' | 'description' | 'creator-comment' | 'captions' | 'viewer-comment';
 
 export interface RecipeSource {
   kind: SourceKind;
@@ -119,6 +119,7 @@ export interface ImportDraft {
 }
 
 export const MAX_PHOTOS = 4;
+export const MAX_SCREENSHOTS = 6;
 
 /** A box in a photo: left, top, width and height as fractions of the image. */
 export interface CropBox {

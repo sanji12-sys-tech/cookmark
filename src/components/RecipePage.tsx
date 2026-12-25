@@ -20,6 +20,7 @@ interface Props {
 
 const CAME_FROM: Record<RecipeSource['kind'], string> = {
   pasted: 'text you pasted',
+  screenshot: 'your screenshots',
   page: 'the recipe page',
   description: 'the video description',
   'creator-comment': 'the creator’s own comment',

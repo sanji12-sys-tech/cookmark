@@ -1,12 +1,14 @@
 import 'dotenv/config';
 import express from 'express';
-import { gatherLink } from './sources';
+import { gatherLink, sourceOf } from './sources';
+import { disagreements, parseScreenshots, readScreenshots, type Reading } from './screenshots';
 import Anthropic from '@anthropic-ai/sdk';
 import { extractRecipe, readWithoutAi } from './extract';
 import { fetchImage, findDish, toDataUrl, type FetchedImage } from './photo';
 import { openStore, storePhotos } from './store';
 import { isLoggedIn, login, loginRequired, requireLogin } from './auth';
 import type { ImportDraft, PlanEntry, Recipe } from '../src/types';
+import { MAX_SCREENSHOTS } from '../src/types';
 import { parseIngredientLine } from '../src/lib/recipe';
 import { join } from 'node:path';
 import { existsSync } from 'node:fs';
@@ -154,20 +156,45 @@ function aiProblem(e: unknown): string {
   return 'The AI couldn’t read this one.';
 }
 
-// Reads a recipe from a link, from text you paste, or both.
+// Reads a recipe from a link, text you paste, screenshots, or any mix of them.
 app.post('/api/import', async (req, res, next) => {
   try {
     const url = String(req.body?.url ?? '').trim();
     const pasted = String(req.body?.text ?? '').trim();
-    if (url ? !/^https?:$/.test(URL.canParse(url) ? new URL(url).protocol : '') : !pasted) {
+    const images = parseScreenshots(req.body?.images);
+    if (!images) {
+      res.status(400).json({ error: `Cookmark couldn’t use those screenshots. Add up to ${MAX_SCREENSHOTS} normal pictures and try again.` });
+      return;
+    }
+    if (url ? !/^https?:$/.test(URL.canParse(url) ? new URL(url).protocol : '') : !pasted && !images.length) {
       res.status(400).json({ error: 'That doesn’t look like a link. Paste the full address, starting with https://' });
       return;
     }
-    const info = await gatherLink(url, pasted);
-    if (!info) {
-      res.status(400).json({ error: 'Cookmark can’t read that link. Facebook and Instagram block outside readers: copy the caption and paste it as text instead.' });
+    const key = process.env.ANTHROPIC_API_KEY;
+    if (images.length && !key) {
+      res.status(400).json({ error: 'Reading screenshots needs an AI key, and none is set up. Paste the recipe’s text instead.' });
       return;
     }
+    let shots: Reading | null = null;
+    if (images.length && key) {
+      try {
+        shots = await readScreenshots(images, key, MODEL);
+      } catch (e) {
+        console.error('Reading screenshots failed:', e);
+        res.status(502).json({ error: `The screenshots weren’t read. ${aiProblem(e)}` });
+        return;
+      }
+    }
+    const info = await gatherLink(url, { pasted, screenshots: shots?.text });
+    if (!info) {
+      res.status(400).json(
+        shots
+          ? { error: 'Cookmark found no recipe text in those screenshots. Make sure the ingredients are showing, and try again.' }
+          : { error: `${sourceOf(url)} doesn’t let apps read its posts. Open the post, take a screenshot of the full caption, and add it here.` }
+      );
+      return;
+    }
+    if (shots && !shots.text) info.notes.push('No recipe text was found in the screenshots.');
 
     const draft: ImportDraft = {
       title: info.title,
@@ -187,7 +214,6 @@ app.post('/api/import', async (req, res, next) => {
       blocked: info.blocked,
       warnings: [...info.notes]
     };
-    const key = process.env.ANTHROPIC_API_KEY;
 
     // The sharpest cover photo that exists. It goes to the browser as a data
     // URL so the page can crop it (a canvas can't read other sites' images).
@@ -229,6 +255,11 @@ app.post('/api/import', async (req, res, next) => {
 
     await Promise.all([cover(), read()]);
     const used = new Set(draft.ingredients.map((i) => i.from));
+    if (shots && used.has('screenshot')) {
+      const { check, onlySecond } = disagreements(draft.ingredients.filter((i) => i.from === 'screenshot'), shots);
+      if (check.length) draft.warnings.push(`Hard to read, so check these against your screenshots: ${check.join('; ')}.`);
+      if (onlySecond.length) draft.warnings.push(`Might also be in your screenshots: ${onlySecond.join('; ')}.`);
+    }
     draft.sources = info.texts.map(({ kind, label, url: u }) => ({ kind, label, ...(u ? { url: u } : {}), used: used.has(kind) }));
     if (used.size === 1 && used.has('viewer-comment')) draft.warnings.push('These ingredients come from a viewer’s comment, not from the creator.');
     res.json(draft);

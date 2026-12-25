@@ -26,6 +26,7 @@ The owner is learning to code; explain changes in plain language and keep commit
 - Max 4 photos per recipe (`MAX_PHOTOS`).
 
 ## Behaviour to keep
+- Screenshots (`server/screenshots.ts`): the AI only copies out the words, twice and separately. The first reading becomes a source of kind `screenshot` and goes through the same quote check. `disagreements` lists what the two readings differ on, because the quote check alone can't catch a misread "1/2". Viewers' comments are cut out by code. Screenshots are never saved. Keep both readings.
 - TikTok links are read from the public page's own data (`readTikTok` in `server/sources.ts`), one at a time, when the owner asks. The owner chose this knowing TikTok's terms discourage it. If TikTok blocks it, don't work around the block (no fake browser names, proxies or logins): say so, and take the feature out if it stays broken.
 - **Never invent ingredients.** This is the owner's top rule. Each imported ingredient needs an exact quote from a source, and `server/verify.ts` drops any that don't match and says so. Nothing found means an empty list. Don't loosen this, and don't let the AI "fill gaps". A blocked site isn't bypassed: name it and let the owner paste the text.
 - Recipes imported before this check have no `sources` and show a "Check the source" prompt. Never change them without the owner pressing Save.

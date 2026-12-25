@@ -79,6 +79,9 @@ export function foodCropRect(W: number, H: number, box: CropBox) {
   return { sx, sy, w, h };
 }
 
+/** Screenshots to read, kept large enough for small text. */
+export const filesToScreenshots = (files: File[]) => Promise.all(files.map((f) => resizeImage(f, 2000)));
+
 export async function filesToPhotos(files: FileList | File[], existing: string[]): Promise<string[]> {
   const room = MAX_PHOTOS - existing.length;
   const picked = Array.from(files).slice(0, Math.max(0, room));

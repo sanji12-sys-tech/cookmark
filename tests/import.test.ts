@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { amountFound, checkIngredients, namesFood, quoteFound } from '../server/verify';
 import { findPageRecipe, findTextRecipe, isoMinutes } from '../server/recipePage';
+import { disagreements, parseScreenshots, withoutComments } from '../server/screenshots';
 import { readTikTok, recipeLinks, sourceOf, vttText, youtubeId, type LinkInfo } from '../server/sources';
 import { checkReply, readWithoutAi } from '../server/extract';
 import { isPublicIp } from '../server/web';
@@ -203,4 +204,32 @@ test('subtitles become plain words, and only real TikTok links count', () => {
   assert.equal(vttText('WEBVTT\n\n1\n00:00:00.000 --> 00:00:02.000\nCoat the chicken\n\n2\n00:00:02.000 --> 00:00:04.000\nin <b>cornflour</b> &amp; salt'), 'Coat the chicken in cornflour & salt');
   assert.equal(sourceOf('https://vm.tiktok.com/ZMabc/'), 'TikTok');
   assert.equal(sourceOf('https://nottiktok.com/x'), 'Web');
+});
+
+test('points out ingredients the two screenshot readings disagree on', () => {
+  const ing = (q: string, name: string, quote: string) => ({ q, name, quote });
+  const kept = [ing('500 g', 'chicken', '500 g chicken'), ing('1/2 tsp', 'chilli flakes', '1/2 tsp chilli flakes'), ing('1/2 cup', 'flour', '1/2 cup flour'), ing('', 'salt', 'salt')];
+  const r = disagreements(kept, {
+    text: 'Ingredients\n500 g chicken\n1/2 tsp chilli flakes\n1/2 cup flour\n[unclear] salt',
+    second: 'Ingredients\n500g chicken\n1/3 tsp chilli flakes\n1 1/2 cup flour\nsalt\n2 tbsp honey'
+  });
+  assert.deepEqual(r.check, ['1/2 tsp chilli flakes (or is it “1/3 tsp chilli flakes”?)', '1/2 cup flour (or is it “1 1/2 cup flour”?)', 'salt']);
+  assert.deepEqual(r.onlySecond, ['2 tbsp honey']);
+  const same = 'Ingredients\n2 eggs\n1/2 cup flour (plain)';
+  assert.deepEqual(disagreements([ing('2', 'eggs', '2 eggs'), ing('1/2 cup', 'flour', '1/2 cup flour')], { text: same, second: same }), { check: [], onlySecond: [] });
+  // One reading saw nothing: everything needs checking.
+  assert.equal(disagreements([ing('2', 'eggs', '2 eggs')], { text: same, second: '' }).check.length, 1);
+});
+
+test('what viewers wrote never counts as the recipe', () => {
+  assert.equal(withoutComments('2 eggs\nSalt\n\nViewers’ comments:\n1 cup sugar works too'), '2 eggs\nSalt');
+  assert.equal(withoutComments('**Viewers\' comments:**\n1 cup sugar'), '');
+  assert.equal(withoutComments('My viewers love this\n2 eggs'), 'My viewers love this\n2 eggs');
+});
+
+test('only takes a few normal pictures', () => {
+  const ok = 'data:image/jpeg;base64,AAAA';
+  assert.deepEqual(parseScreenshots(undefined), []);
+  assert.deepEqual(parseScreenshots([ok]), [{ mime: 'image/jpeg', base64: 'AAAA' }]);
+  for (const bad of ['x', [ok, ok, ok, ok, ok, ok, ok], ['https://a.com/x.jpg'], ['data:image/svg+xml;base64,AAAA'], [5]]) assert.equal(parseScreenshots(bad), null);
 });

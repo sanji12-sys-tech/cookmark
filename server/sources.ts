@@ -369,8 +369,14 @@ async function website(url: string): Promise<LinkInfo> {
   return info;
 }
 
-/** Reads a link, plus any recipe text you pasted yourself. Null for sites that can't be read. */
-export async function gatherLink(url: string, pasted = ''): Promise<LinkInfo | null> {
+/** What you handed over yourself: pasted text, and the words read from screenshots. */
+export interface Given {
+  pasted?: string;
+  screenshots?: string;
+}
+
+/** Reads a link, plus anything you handed over yourself. Null for sites that can't be read. */
+export async function gatherLink(url: string, { pasted = '', screenshots = '' }: Given = {}): Promise<LinkInfo | null> {
   let info: LinkInfo;
   if (!url) {
     info = blankInfo('Web', '');
@@ -380,11 +386,14 @@ export async function gatherLink(url: string, pasted = ''): Promise<LinkInfo | n
     if (kind === 'YouTube' && id) info = await youtube(url, id);
     else if (kind === 'TikTok') info = await tiktok(url);
     else if (kind === 'Web') info = await website(url);
-    else if (pasted) info = blankInfo(kind, url);
+    else if (pasted || screenshots) info = blankInfo(kind, url);
     else return null;
   }
+  // What you hand over comes first: you picked it, so it's the best evidence.
+  if (screenshots.trim()) {
+    info.texts.unshift({ id: 'P1', kind: 'screenshot', label: 'Your screenshots', text: screenshots.trim() });
+  }
   if (pasted.trim()) {
-    // What you paste comes first: you picked it, so it's the best evidence.
     info.texts.unshift({ id: 'S0', kind: 'pasted', label: 'Text you pasted', text: pasted.trim().slice(0, 60000) });
   }
   return info;

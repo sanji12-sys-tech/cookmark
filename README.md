@@ -62,11 +62,13 @@ Without a key, "Paste a link" still copies ingredients that are clearly listed, 
 
 ## What the import reads
 
-YouTube videos and Shorts, TikTok videos, and recipe web pages. Facebook and Instagram tell outside apps to stay out, so Cookmark doesn't open their links: copy the caption and paste the text instead.
+YouTube videos and Shorts, TikTok videos, and recipe web pages. Facebook and Instagram tell outside apps to stay out, so Cookmark doesn't open their links: add screenshots of the caption (up to 6), or paste its text.
 
 For a YouTube video it looks at the description, the creator's recipe link, the comments (the creator's own first) and the captions. Some places can't be read by apps: YouTube usually keeps captions back, and some recipe sites block outside readers. Cookmark names the page it couldn't open, and you can copy the recipe from there and paste it in.
 
 For a TikTok it looks at the caption, the creator's recipe link and the subtitles. TikTok has no official way for apps to read captions and its terms say not to collect data from the site, so this reads one video at a time, only when you ask, and it may stop working.
+
+Screenshots work for any app, and for cookbooks. They need the AI key. Cookmark reads them twice, separately, and points out any ingredient the two readings don't agree on, so you can compare it with the picture. What viewers wrote in the comments isn't used. The screenshots go to Anthropic's AI to be read and aren't saved in Cookmark.
 
 If the ingredients aren't written anywhere it can read, the list stays empty. It never guesses.
 
