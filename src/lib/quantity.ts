@@ -53,7 +53,10 @@ function showNumber(n: number, unit: string): string {
   const rest = n - whole;
   if (Math.abs(rest) < 0.04) return String(whole);
   for (const [glyph, value] of Object.entries(GLYPHS)) if (Math.abs(rest - value) < 0.04) return `${whole || ''}${glyph}`;
-  return String(Math.round(n * 10) / 10);
+  // 1.2 tsp isn't something you can measure; 1¼ is close enough.
+  if (n >= 1) return showNumber(Math.round(n * 4) / 4, unit);
+  const near = Object.entries(GLYPHS).sort((a, b) => Math.abs(n - a[1]) - Math.abs(n - b[1]))[0];
+  return near[0];
 }
 
 function show({ low, high, unit }: Amount): string {

@@ -7,7 +7,7 @@ import { ingredientsToText, stepsToText, textToIngredients, textToSteps, youtube
 test('scales amounts', () => {
   const cases: [string, number, string][] = [
     ['500 g', 2, '1 kg'], ['1 1/2 cups', 2, '3 cups'], ['½ tsp', 0.5, '¼ tsp'], ['2-3 cloves', 2, '4–6 cloves'], ['1 clove', 3, '3 cloves'], ['1', 1.5, '1½'],
-    ['3 cans', 1 / 3, '1 can'], ['a splash', 2, 'a splash'], ['', 2, ''], ['1 1/2 cups', 1, '1 1/2 cups'], ['2 bunches', 0.5, '1 bunch'], ['1 cup', 1 / 3, '⅓ cup'], ['250ml', 6, '1.5 L'], ['100 g', 1 / 3, '33 g']
+    ['3 cans', 1 / 3, '1 can'], ['a splash', 2, 'a splash'], ['', 2, ''], ['1 1/2 cups', 1, '1 1/2 cups'], ['2 bunches', 0.5, '1 bunch'], ['1 cup', 1 / 3, '⅓ cup'], ['250ml', 6, '1.5 L'], ['100 g', 1 / 3, '33 g'], ['1 tsp', 1.2, '1¼ tsp'], ['3 cloves', 1.2, '3½ cloves'], ['1 tsp', 0.6, '⅔ tsp']
   ];
   for (const [q, f, want] of cases) assert.equal(scaleAmount(q, f), want, `${q} × ${f}`);
 });

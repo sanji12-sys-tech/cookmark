@@ -1,13 +1,12 @@
 import { useState } from 'react';
-import type { Recipe } from '../types';
-import { metaLine } from '../lib/recipe';
-import { groupByAisle, notesMarkdown, NOTE_TITLE, type ShoppingItem } from '../lib/shopping';
+import type { Meal } from '../lib/plan';
+import { groupByAisle, itemLine, mealLine, notesMarkdown, NOTE_TITLE, type ShoppingItem } from '../lib/shopping';
 import { Modal } from './Modal';
 import { IconClose, IconShare } from './Icons';
 
 interface Props {
   items: ShoppingItem[];
-  meals: Recipe[];
+  meals: Meal[];
   summary: string;
   onClose: () => void;
 }
@@ -96,9 +95,9 @@ export function NotesModal({ items, meals, summary, onClose }: Props) {
             <p className="phone__title">{NOTE_TITLE}</p>
             <p className="small muted">{summary}</p>
             <p className="phone__heading">Meals</p>
-            {meals.map((r) => (
-              <p key={r.id} className="phone__meal">
-                {r.title} <span className="muted">· {metaLine(r)}</span>
+            {meals.map((m) => (
+              <p key={m.recipe.id} className="phone__meal">
+                {mealLine(m)}
               </p>
             ))}
             <p className="phone__heading">Shopping list</p>
@@ -108,9 +107,7 @@ export function NotesModal({ items, meals, summary, onClose }: Props) {
                 {g.items.map((i) => (
                   <div key={i.key} className="phone__item">
                     <span className="phone__circle" />
-                    <span>
-                      {i.name} <span className="muted">— {i.forLine}</span>
-                    </span>
+                    <span>{itemLine(i)}</span>
                   </div>
                 ))}
               </div>

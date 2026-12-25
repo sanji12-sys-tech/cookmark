@@ -1,5 +1,7 @@
-import type { Recipe } from '../types';
+import type { ExtraItem } from '../types';
 import { metaLine, tintFor } from './recipe';
+import { DAYS, makesText, type Meal } from './plan';
+import { addAmounts, scaleAmount } from './quantity';
 import { AISLES, aisleOf, type Aisle } from './aisles';
 import { ingredientKey, notBought, splitIngredient } from './ingredients';
 
@@ -27,8 +29,7 @@ export function amountText(u: ShoppingUse): string {
 }
 
 /**
- * Combines one dish's uses of an ingredient. Amounts are joined with " + "
- * (not added up: the units differ). Uses without an amount merge into a
+ * Combines one dish's uses of an ingredient. Amounts are joined with " + ". Uses without an amount merge into a
  * single "some", with their notes combined and repeats removed.
  */
 function combineAmounts(uses: ShoppingUse[]): string {
@@ -55,9 +56,13 @@ export interface ShoppingItem {
   uses: ShoppingUse[];
   /** Each dish once, with its amounts combined. */
   perDish: DishAmount[];
-  /** "1 head for Chicken Adobo, 4 cloves for Garlic Butter Salmon" */
+  /** "9 cloves", when amounts from several uses could be added up. */
+  total: string;
+  /** "1 head for Chicken Adobo, 4 cloves for Garlic Butter Salmon". Empty for your own items. */
   forLine: string;
   aisle: Aisle;
+  /** Set when you added this yourself. */
+  extraId?: string;
 }
 
 export interface AisleGroup {
@@ -68,34 +73,40 @@ export interface AisleGroup {
 /**
  * Merges ingredients across the week's recipes, keeping track of what each is
  * for. Names are cleaned first (lib/ingredients.ts), so "salt, to taste" and
- * "salt and pepper" both add to Salt. Sorted by aisle, then name.
+ * "salt and pepper" both add to Salt. Amounts follow how many servings you're
+ * making. Your own extra items sit in their aisle too. Sorted by aisle, then name.
  */
-export function buildShoppingList(recipes: Recipe[]): ShoppingItem[] {
+export function buildShoppingList(meals: Meal[], extras: ExtraItem[] = []): ShoppingItem[] {
   const groups = new Map<string, { name: string; uses: ShoppingUse[] }>();
-  for (const r of recipes) {
+  for (const { recipe: r, factor } of meals) {
     for (const i of r.ingredients) {
       if (!i.name.trim()) continue;
       for (const clean of splitIngredient(i.name)) {
         if (notBought(clean.name)) continue;
         const key = ingredientKey(clean.name);
         if (!groups.has(key)) groups.set(key, { name: clean.name, uses: [] });
-        groups.get(key)!.uses.push({ q: i.q.trim(), note: clean.note, recipeId: r.id, recipe: r.title, colour: tintFor(r.id) });
+        // "3 garlic cloves" and "6 cloves garlic" are the same kind of 3 and 6.
+        const cloves = clean.name === 'Garlic' && /cloves?\b/i.test(i.name) && /^[\d½¼¾⅓⅔⅛ –-]+$/.test(i.q.trim()) ? ' cloves' : '';
+        groups.get(key)!.uses.push({ q: scaleAmount(`${i.q.trim()}${cloves}`, factor), note: clean.note, recipeId: r.id, recipe: r.title, colour: tintFor(r.id) });
       }
     }
   }
+  const own = extras.map((x): ShoppingItem => ({ key: `x:${x.id}`, name: x.name, uses: [], perDish: [], total: '', forLine: '', aisle: aisleOf(x.name), extraId: x.id }));
   return [...groups.entries()]
-    .map(([key, g]) => {
+    .map(([key, g]): ShoppingItem => {
       const dishes = perDish(g.uses);
       return {
         key,
         name: g.name,
         uses: g.uses,
         perDish: dishes,
+        total: addAmounts(g.uses.map((u) => u.q)),
         forLine: dishes.map((d) => `${d.amounts} for ${d.recipe}`).join(', '),
         aisle: aisleOf(g.name)
       };
     })
-    .sort((a, b) => AISLES.indexOf(a.aisle) - AISLES.indexOf(b.aisle) || a.key.localeCompare(b.key));
+    .concat(own)
+    .sort((a, b) => AISLES.indexOf(a.aisle) - AISLES.indexOf(b.aisle) || a.name.localeCompare(b.name));
 }
 
 /** The list split into aisles, in walking order, skipping empty aisles. */
@@ -105,14 +116,20 @@ export function groupByAisle(items: ShoppingItem[]): AisleGroup[] {
 
 export const NOTE_TITLE = 'Grocery list for this week';
 
+/** "Monday: Beef Tapa · 30 min · 520 kcal · 35 g protein · serves 4" */
+export const mealLine = (m: Meal) => `${m.day === null ? '' : `${DAYS[m.day]}: `}${m.recipe.title} · ${metaLine(m.recipe)} · ${makesText(m.recipe, m.makes)}`;
+
+/** "Garlic, 9 cloves in all — 6 cloves for Adobo, 3 cloves for Tapa" */
+export const itemLine = (i: ShoppingItem) => `${i.name}${i.total ? `, ${i.total} in all` : ''}${i.forLine ? ` — ${i.forLine}` : ''}`;
+
 /**
  * The note for Apple Notes, as Markdown, laid out like the PDF: a title, the
  * week's meals, then the shopping list by aisle with "- [ ]" tick boxes.
  * Only the title and the two section names are headings; aisle names are
  * bold and items are normal-size text.
  */
-export function notesMarkdown(items: ShoppingItem[], meals: Recipe[], summary: string): string {
-  const mealLines = meals.map((r) => `- ${r.title} · ${metaLine(r)}`);
-  const aisles = groupByAisle(items).map((g) => [`**${g.aisle}**`, ...g.items.map((i) => `- [ ] ${i.name} — ${i.forLine}`)].join('\n'));
+export function notesMarkdown(items: ShoppingItem[], meals: Meal[], summary: string): string {
+  const mealLines = meals.map((m) => `- ${mealLine(m)}`);
+  const aisles = groupByAisle(items).map((g) => [`**${g.aisle}**`, ...g.items.map((i) => `- [ ] ${itemLine(i)}`)].join('\n'));
   return [`# ${NOTE_TITLE}`, summary, '', '## Meals', ...mealLines, '', '## Shopping list', aisles.join('\n\n'), ''].join('\n');
 }

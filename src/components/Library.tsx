@@ -1,87 +1,105 @@
-import { useMemo, useState } from 'react';
-import type { Recipe, Tag } from '../types';
-import { isHighProtein } from '../lib/recipe';
+import { useMemo } from 'react';
+import type { PlanEntry, Recipe } from '../types';
+import { DAYS, today, type Meal } from '../lib/plan';
+import { FILTERS, findRecipes, SORTS, type Finding, type Sort } from '../lib/library';
+import { metaLine, tintFor } from '../lib/recipe';
+import { href } from '../lib/router';
+import { Photo } from './Photo';
 import { RecipeCard } from './RecipeCard';
-import { IconArrow, IconSearch } from './Icons';
-
-type Filter = 'all' | 'quick' | 'protein' | Tag;
-
-const FILTERS: { id: Filter; label: string }[] = [
-  { id: 'all', label: 'All' },
-  { id: 'quick', label: '30 min or less' },
-  { id: 'protein', label: 'High protein' },
-  { id: 'filipino', label: 'Filipino' },
-  { id: 'rice', label: 'Best with rice' },
-  { id: 'beef', label: 'Beef' },
-  { id: 'mealprep', label: 'Meal prep' }
-];
+import { IconSearch } from './Icons';
 
 interface Props {
   recipes: Recipe[];
-  week: string[];
-  weekSummary: string;
-  onOpen: (id: string) => void;
-  onToggleWeek: (id: string) => void;
-  onGoWeek: () => void;
+  plan: PlanEntry[];
+  meals: Meal[];
+  finding: Finding;
+  onFind: (f: Finding) => void;
+  onToggleWeek: (r: Recipe) => void;
 }
 
-export function Library({ recipes, week, weekSummary, onOpen, onToggleWeek, onGoWeek }: Props) {
-  const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<Filter>('all');
-
-  const visible = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return recipes.filter((r) => {
-      if (filter === 'quick' && r.minutes > 30) return false;
-      if (filter === 'protein' && !isHighProtein(r)) return false;
-      if (filter !== 'all' && filter !== 'quick' && filter !== 'protein' && !r.tags.includes(filter)) return false;
-      if (!q) return true;
-      return (
-        r.title.toLowerCase().includes(q) ||
-        r.creator.toLowerCase().includes(q) ||
-        r.ingredients.some((i) => i.name.toLowerCase().includes(q))
-      );
-    });
-  }, [recipes, query, filter]);
+export function Library({ recipes, plan, meals, finding, onFind, onToggleWeek }: Props) {
+  const visible = useMemo(() => findRecipes(recipes, finding), [recipes, finding]);
+  const planned = new Set(plan.map((p) => p.id));
+  const { query, filters, sort } = finding;
+  const looking = !!query.trim() || filters.length > 0;
+  const tonight = meals.filter((m) => m.day === today());
 
   return (
-    <main className="page">
-      <section className="page__head">
-        <div>
-          <p className="small muted">{recipes.length} saved recipes</p>
-          <h1 className="display">What are we cooking this week?</h1>
-        </div>
-        <button type="button" className="btn btn--soft" onClick={onGoWeek}>
-          <span className="dot" />
-          {weekSummary}
-          <IconArrow />
-        </button>
-      </section>
+    <main className="page" tabIndex={-1}>
+      {!looking && tonight.length > 0 ? (
+        <section className="tonight" aria-label="Tonight’s meal">
+          <Photo src={tonight[0].recipe.photos[0]} tint={tintFor(tonight[0].recipe.id)} alt="" label="" iconSize={56} className="tonight__photo" />
+          <div className="tonight__text">
+            <p className="body-dim">{DAYS[today()]}’s meal</p>
+            <h1 className="display">{tonight.map((m) => m.recipe.title).join(' and ')}</h1>
+            <p className="body-dim">{metaLine(tonight[0].recipe)}</p>
+            <div className="row wrap gap">
+              <a className="btn btn--dark btn--lg" href={href.recipe(tonight[0].recipe.id)}>
+                Open the recipe
+              </a>
+              <a className="btn btn--lg" href={href.week}>
+                See the week
+              </a>
+            </div>
+          </div>
+        </section>
+      ) : (
+        <h1 className="display page__title">What are we cooking this week?</h1>
+      )}
 
-      <section className="tools">
+      <section className="tools" aria-label="Find a recipe">
         <label className="search">
           <IconSearch size={18} />
           <span className="sr-only">Search recipes</span>
-          <input type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search by dish, ingredient or creator" />
+          <input type="search" value={query} onChange={(e) => onFind({ ...finding, query: e.target.value })} placeholder="Dish or ingredients" />
         </label>
-        <div className="chips" role="group" aria-label="Filter recipes">
-          {FILTERS.map((f) => (
-            <button key={f.id} type="button" className={`chip ${filter === f.id ? 'chip--on' : ''}`} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
-              {f.label}
-            </button>
-          ))}
+        <div className="chips chips--scroll" role="group" aria-label="Show only">
+          {FILTERS.map((f) => {
+            const on = filters.includes(f.id);
+            return (
+              <button key={f.id} type="button" className={`chip ${on ? 'chip--on' : ''}`} aria-pressed={on} onClick={() => onFind({ ...finding, filters: on ? filters.filter((x) => x !== f.id) : [...filters, f.id] })}>
+                {f.label}
+              </button>
+            );
+          })}
+        </div>
+        <div className="row between gap">
+          <p className="small muted" role="status">
+            {looking ? `${visible.length} of ${recipes.length} recipes` : `${recipes.length} saved ${recipes.length === 1 ? 'recipe' : 'recipes'}`}
+          </p>
+          <label className="select">
+            <span className="sr-only">Sort by</span>
+            <select value={sort} onChange={(e) => onFind({ ...finding, sort: e.target.value as Sort })}>
+              {Object.entries(SORTS).map(([id, label]) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
       </section>
 
-      {visible.length === 0 ? (
+      {recipes.length === 0 ? (
+        <div className="empty">
+          <p className="heading">No recipes yet</p>
+          <p className="muted">Paste a YouTube link or a recipe page to save your first one.</p>
+          <a className="btn btn--dark" href={href.add}>
+            Add a recipe
+          </a>
+        </div>
+      ) : visible.length === 0 ? (
         <div className="empty">
           <p className="heading">No recipes match that</p>
-          <p className="muted">Try another ingredient, or clear the filter.</p>
+          <p className="muted">Try fewer words, or turn off a filter.</p>
+          <button type="button" className="btn" onClick={() => onFind({ ...finding, query: '', filters: [] })}>
+            Show all recipes
+          </button>
         </div>
       ) : (
         <div className="grid">
           {visible.map((r) => (
-            <RecipeCard key={r.id} recipe={r} inWeek={week.includes(r.id)} onOpen={() => onOpen(r.id)} onToggleWeek={() => onToggleWeek(r.id)} />
+            <RecipeCard key={r.id} recipe={r} inWeek={planned.has(r.id)} onToggleWeek={() => onToggleWeek(r)} />
           ))}
         </div>
       )}

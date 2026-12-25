@@ -1,25 +1,25 @@
 import { useState, type FormEvent } from 'react';
-import { ALL_TAGS, MAX_PHOTOS, TAG_LABELS, type Ingredient, type Nutrition, type Recipe, type Source, type Tag } from '../types';
-import { newId, parseIngredientLine, sourceOf } from '../lib/recipe';
+import { ALL_TAGS, MAX_PHOTOS, TAG_LABELS, type Nutrition, type Recipe, type Tag } from '../types';
+import { ingredientsToText, newId, sourceOf, stepsToText, textToIngredients, textToSteps } from '../lib/recipe';
 import { filesToPhotos } from '../lib/photos';
 import { IconClose } from './Icons';
 
-/** The fields a recipe form starts from: a saved recipe, an AI draft, or blank. */
-export interface FormSeed {
-  id?: string;
+/**
+ * What a recipe form starts from: a saved recipe, an import, or blank. Fields
+ * the form doesn't show (favourite, times cooked, sources) are kept as they are.
+ */
+export type FormSeed = Partial<Omit<Recipe, 'minutes' | 'servings'>> & {
   title: string;
   creator: string;
-  source?: Source;
   link: string;
   minutes: number | null;
   servings: number | null;
   tags: Tag[];
   photos: string[];
-  ingredients: Ingredient[];
+  ingredients: Recipe['ingredients'];
   nutrition: Nutrition | null;
   allergens: string[];
-  createdAt?: number;
-}
+};
 
 export const BLANK_SEED: FormSeed = {
   title: '', creator: '', link: '', minutes: null, servings: null, tags: [], photos: [], ingredients: [], nutrition: null, allergens: []
@@ -51,7 +51,8 @@ export function RecipeForm({ seed, submitLabel, onSave, onCancel }: Props) {
   const [servings, setServings] = useState(seed.servings ? String(seed.servings) : '');
   const [tags, setTags] = useState<Tag[]>(seed.tags);
   const [photos, setPhotos] = useState<string[]>(seed.photos.slice(0, MAX_PHOTOS));
-  const [ingredients, setIngredients] = useState(seed.ingredients.map((i) => (i.q ? `${i.q} ${i.name}` : i.name)).join('\n'));
+  const [ingredients, setIngredients] = useState(ingredientsToText(seed.ingredients));
+  const [steps, setSteps] = useState(stepsToText(seed.steps));
   const [nutri, setNutri] = useState<Record<string, string>>(() => {
     const out: Record<string, string> = {};
     for (const f of NUTRI_FIELDS) out[f.key] = seed.nutrition ? String(seed.nutrition[f.key]) : '';
@@ -89,16 +90,19 @@ export function RecipeForm({ seed, submitLabel, onSave, onCancel }: Props) {
         : (Object.fromEntries(NUTRI_FIELDS.map((f) => [f.key, Number(nutri[f.key]) || 0])) as unknown as Nutrition);
     const cleanLink = link.trim();
     onSave({
+      ...seed,
       id: seed.id ?? newId(),
       title: title.trim(),
       creator: creator.trim() || 'Unknown creator',
       source: cleanLink ? sourceOf(cleanLink) : seed.source ?? 'Web',
-      link: cleanLink || 'https://www.youtube.com/results?search_query=' + encodeURIComponent(title.trim() + ' recipe'),
-      minutes: parseInt(minutes, 10) || 30,
-      servings: parseInt(servings, 10) || 4,
+      link: cleanLink,
+      // 0 means the recipe doesn't say; it's shown that way rather than guessed.
+      minutes: Math.max(0, parseInt(minutes, 10) || 0),
+      servings: Math.min(99, Math.max(0, parseInt(servings, 10) || 0)),
       tags,
       photos,
-      ingredients: ingredients.split('\n').map((l) => l.trim()).filter(Boolean).map(parseIngredientLine),
+      ingredients: textToIngredients(ingredients),
+      steps: textToSteps(steps),
       nutrition,
       allergens: allergens.split(',').map((a) => a.trim()).filter(Boolean),
       createdAt: seed.createdAt ?? Date.now()
@@ -108,8 +112,8 @@ export function RecipeForm({ seed, submitLabel, onSave, onCancel }: Props) {
   return (
     <form className="form" onSubmit={submit}>
       <label className="field">
-        Video link (YouTube)
-        <input type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://www.youtube.com/watch?v=…" />
+        Link to the video or recipe page
+        <input type="url" value={link} onChange={(e) => setLink(e.target.value)} placeholder="https://" />
       </label>
       <div className="form__row">
         <label className="field field--grow2">
@@ -124,11 +128,11 @@ export function RecipeForm({ seed, submitLabel, onSave, onCancel }: Props) {
       <div className="form__row">
         <label className="field">
           Time (minutes)
-          <input type="number" min={1} value={minutes} onChange={(e) => setMinutes(e.target.value)} placeholder="30" />
+          <input type="number" min={1} value={minutes} onChange={(e) => setMinutes(e.target.value)} placeholder="Blank if you don’t know" />
         </label>
         <label className="field">
           Serves
-          <input type="number" min={1} value={servings} onChange={(e) => setServings(e.target.value)} placeholder="4" />
+          <input type="number" min={1} value={servings} onChange={(e) => setServings(e.target.value)} placeholder="Blank if you don’t know" />
         </label>
       </div>
 
@@ -153,7 +157,7 @@ export function RecipeForm({ seed, submitLabel, onSave, onCancel }: Props) {
           {photos.map((p, i) => (
             <div key={i} className="photo-slot">
               <img src={p} alt={`Photo ${i + 1}`} referrerPolicy="no-referrer" />
-              <button type="button" className="icon-btn icon-btn--tiny" aria-label={`Remove photo ${i + 1}`} onClick={() => setPhotos((ps) => ps.filter((_, n) => n !== i))}>
+              <button type="button" className="icon-btn" aria-label={`Remove photo ${i + 1}`} onClick={() => setPhotos((ps) => ps.filter((_, n) => n !== i))}>
                 <IconClose size={14} />
               </button>
             </div>
@@ -169,15 +173,22 @@ export function RecipeForm({ seed, submitLabel, onSave, onCancel }: Props) {
       </div>
 
       <label className="field">
-        Ingredients (one per line)
-        <textarea rows={7} value={ingredients} onChange={(e) => setIngredients(e.target.value)} placeholder={'500 g chicken thighs\n3 cloves garlic\n2 tbsp soy sauce'} />
+        Ingredients, one per line
+        <textarea rows={10} value={ingredients} onChange={(e) => setIngredients(e.target.value)} placeholder={'500 g chicken thighs\n3 cloves garlic\n\nSauce:\n2 tbsp soy sauce'} />
+        <span className="small muted">End a line with a colon, like “Sauce:”, to start a new part of the dish.</span>
+      </label>
+
+      <label className="field">
+        Method, one step per line
+        <textarea rows={8} value={steps} onChange={(e) => setSteps(e.target.value)} placeholder={'Brown the chicken for 5 minutes.\nAdd the sauce and simmer for 20 minutes.'} />
+        <span className="small muted">Times like “20 minutes” become timers in cook mode. Put [2:15] in front of a step to link it to that moment in the video.</span>
       </label>
 
       <fieldset className="field">
         <legend>Nutrition per serving (optional)</legend>
         <div className="nutri-grid">
           {NUTRI_FIELDS.map((f) => (
-            <label key={f.key} className="field field--small">
+            <label key={f.key} className="field field">
               {f.label} ({f.unit})
               <input type="number" min={0} step="any" value={nutri[f.key]} onChange={(e) => setNutri((n) => ({ ...n, [f.key]: e.target.value }))} />
             </label>

@@ -5,32 +5,33 @@ interface Props {
   onClose: () => void;
   children: ReactNode;
   width?: number;
-  className?: string;
 }
 
-export function Modal({ label, onClose, children, width = 780, className = '' }: Props) {
-  const ref = useRef<HTMLDivElement>(null);
-
+/** A pop-up. The browser's own <dialog> keeps the keyboard inside it and closes it on Escape. */
+export function Modal({ label, onClose, children, width = 780 }: Props) {
+  const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    const prev = document.activeElement as HTMLElement | null;
-    ref.current?.focus();
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    document.body.style.overflow = 'hidden';
+    const d = ref.current;
+    if (!d?.open) d?.showModal();
+    document.documentElement.classList.add('has-dialog');
     return () => {
-      document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = '';
-      prev?.focus?.();
+      document.documentElement.classList.remove('has-dialog');
+      d?.close();
     };
-  }, [onClose]);
-
+  }, []);
   return (
-    <div className="overlay no-print" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div ref={ref} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label} className={`dialog ${className}`} style={{ maxWidth: width }}>
-        {children}
-      </div>
-    </div>
+    <dialog
+      ref={ref}
+      aria-label={label}
+      className="dialog"
+      style={{ maxWidth: width }}
+      onCancel={(e) => {
+        e.preventDefault();
+        onClose();
+      }}
+      onMouseDown={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div className="dialog__body">{children}</div>
+    </dialog>
   );
 }

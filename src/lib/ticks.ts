@@ -44,6 +44,8 @@ export function useTicks() {
   }, []);
 
   const clearTicks = useCallback(() => setTicked({}), []);
+  /** Puts ticks back, for Undo. */
+  const restoreTicks = useCallback((t: Record<string, boolean>) => setTicked(t), []);
 
-  return { ticked, setTick, clearTicks };
+  return { ticked, setTick, clearTicks, restoreTicks };
 }

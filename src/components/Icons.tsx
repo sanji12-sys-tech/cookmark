@@ -127,3 +127,35 @@ export const IconEdit = (p: P) => (
     <path d="M4 20h4L19 9l-4-4L4 16z" />
   </svg>
 );
+export const IconBack = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M15 5l-7 7 7 7" />
+  </svg>
+);
+export const IconMinus = (p: P) => (
+  <svg {...base(p)} strokeWidth={2}>
+    <path d="M5 12h14" />
+  </svg>
+);
+export const IconCalendar = (p: P) => (
+  <svg {...base(p)}>
+    <rect x="4" y="5" width="16" height="16" rx="2" />
+    <path d="M4 10h16M8 3v4M16 3v4" />
+  </svg>
+);
+export const IconList = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01" />
+  </svg>
+);
+export const IconPrint = (p: P) => (
+  <svg {...base(p)}>
+    <path d="M7 9V3h10v6M7 17H4v-7h16v7h-3" />
+    <path d="M7 14h10v7H7z" />
+  </svg>
+);
+export const IconHeart = ({ filled, ...p }: P & { filled?: boolean }) => (
+  <svg {...base(p)} fill={filled ? 'currentColor' : 'none'}>
+    <path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7a4.3 4.3 0 0 1 7.5 2.8C19.500 15.400 12 20 12 20z" />
+  </svg>
+);
