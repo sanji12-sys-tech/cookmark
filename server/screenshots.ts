@@ -2,7 +2,8 @@ import Anthropic from '@anthropic-ai/sdk';
 import { ingredientLines, looksLikeIngredient } from './recipePage';
 import { MAX_SCREENSHOTS } from '../src/types';
 import type { FetchedImage } from './photo';
-import { namesFood, normalise, quoteFound } from './verify';
+import { namesFood, quoteFound } from './verify';
+import { normalise } from './words';
 
 // Reads the words in screenshots you took, e.g. of a Reel's caption. The words
 // then go through the same checks as any other source.

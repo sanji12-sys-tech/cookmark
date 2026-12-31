@@ -27,7 +27,7 @@ export interface Step {
 }
 
 /** Where a recipe's ingredients were read from. */
-export type SourceKind = 'pasted' | 'screenshot' | 'page' | 'description' | 'creator-comment' | 'captions' | 'viewer-comment';
+export type SourceKind = 'pasted' | 'screenshot' | 'page' | 'description' | 'onscreen' | 'creator-comment' | 'captions' | 'viewer-comment';
 
 export interface RecipeSource {
   kind: SourceKind;

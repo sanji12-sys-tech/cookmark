@@ -229,6 +229,10 @@ function underHeadings(text: string): TextRecipe {
       misses = 0;
       continue;
     }
+    if (/^#\S/.test(line) && line.split(/\s+/).every((w) => w.startsWith('#'))) {
+      if (out.ingredients.length) part = null; // hashtags close a caption
+      continue;
+    }
     if (HEAD_STEPS.test(line)) {
       if (out.ingredients.length) part = 'steps';
       continue;

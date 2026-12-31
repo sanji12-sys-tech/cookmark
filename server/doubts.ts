@@ -5,6 +5,10 @@ export interface Unsure {
   ingredients: ImportDraft['ingredients'];
   /** Named by the AI, but not found in any source. */
   dropped?: string[];
+  /** The AI's guess for words that don't clearly mean it, e.g. a foreign or misheard word. */
+  unproven?: { name: string; quote: string }[];
+  /** Foods the creator mentions that aren't among the ingredients. */
+  mentioned?: string[];
   /** In the creator's list, but skipped by the AI. */
   missed?: string[];
   shots?: Reading | null;
@@ -16,7 +20,7 @@ export interface Unsure {
 const NO_AMOUNT_NEEDED = /\bsalt\b|\b(?:black|white|cracked|ground) pepper\b|^pepper\b|\bto (?:taste|serve|top|garnish|finish)\b|\bgarnish\b|\bfor serving\b|\boptional\b|\bspray\b/i;
 
 /** Everything about the ingredients that isn't certain, in plain words. Empty when all of it is clear. */
-export function doubts({ ingredients, dropped = [], missed = [], shots, plain }: Unsure): string[] {
+export function doubts({ ingredients, dropped = [], unproven = [], mentioned = [], missed = [], shots, plain }: Unsure): string[] {
   if (!ingredients.length) return [];
   const out: string[] = [];
   const from = new Set(ingredients.map((i) => i.from));
@@ -31,6 +35,8 @@ export function doubts({ ingredients, dropped = [], missed = [], shots, plain }:
     if (/\[unclear\]/i.test(shots.text)) out.push('Some words in your screenshots couldn’t be read, so an ingredient or amount may be missing.');
   }
   if (missed.length) out.push(`Also in the creator’s list, but not added: ${missed.join('; ')}.`);
+  if (unproven.length) out.push(`Not added, because it isn’t certain what these words mean: ${unproven.map((u) => `“${u.quote}” (maybe ${u.name})`).join('; ')}.`);
+  if (mentioned.length) out.push(`Mentioned, but not in the list below: ${mentioned.join('; ')}. Add any that belong.`);
   if (dropped.length) out.push(`Left out because the source doesn’t mention them: ${dropped.join('; ')}.`);
   if (plain) out.push('The ingredients were copied without AI, so a line may have been missed.');
   return out;

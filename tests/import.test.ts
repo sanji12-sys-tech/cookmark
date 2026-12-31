@@ -258,3 +258,64 @@ test('unclear ingredients ask to be double-checked, clear ones don’t', () => {
   assert.match(doubts({ ingredients: [ing('1', 'egg')], dropped: ['cream'], missed: ['2 tbsp oil'] }).join('\n'), /2 tbsp oil[^]*cream/);
   assert.deepEqual(doubts({ ingredients: [], dropped: ['cream'] }), []);
 });
+
+test('reads the words a creator typed on the screen of a TikTok', () => {
+  const post = readTikTok(
+    tiktokPage({ statusCode: 0, itemInfo: { itemStruct: { desc: 'My beef sinigang', author: { nickname: 'Pau' }, video: {}, stickersOnItem: [{ stickerType: 4, stickerText: ['Beef Sinigang', 'Seguidillas beans\n(sigarilyas)', '2 tbsp oyster sauce'] }, { stickerType: 9, stickerText: ['Beef Sinigang'] }, {}] } } })
+  );
+  assert.ok(post && post !== 'gone');
+  assert.equal(post.onScreen, 'Beef Sinigang\nSeguidillas beans (sigarilyas)\n2 tbsp oyster sauce');
+});
+
+test('foods named in Tagalog are proven by the Tagalog word', () => {
+  for (const [name, quote] of [['garlic', 'bawang'], ['onion', 'sibuyas'], ['fish sauce', 'konting patis'], ['tomatoes', 'kamatis'], ['bay leaves', 'dahon ng laurel'], ['vinegar', 'maglagay ng suka'], ['ginger, sliced', 'luya'], ['mackerel', 'macarel'], ['canned mackerel', 'lata ng macarel']]) {
+    assert.ok(namesFood(name, quote), name);
+    assert.ok(ownWords(name, quote), name);
+  }
+  for (const [name, quote] of [['ginger', 'bawang'], ['soy sauce', 'patis'], ['salt', 'basin'], ['vinegar', 'pasukan']]) assert.ok(!namesFood(name, quote), name);
+  assert.ok(amountFound('2 cups', 'dalawang tasa ng tubig'));
+  assert.ok(!amountFound('3 cups', 'dalawang tasa ng tubig'));
+});
+
+test('words in other alphabets can be quoted', () => {
+  assert.ok(quoteFound('豚バラ肉 500g', '材料\n豚バラ肉 500g\n水 2リットル'));
+  assert.ok(!quoteFound('牛肉 500g', '材料\n豚バラ肉 500g'));
+});
+
+test('an unproven name is told apart from words that were never there', () => {
+  const texts = new Map([['S1', 'season with yangnyeom and serve']]);
+  const r = checkIngredients([{ q: '', name: 'chilli sauce', source: 'S1', quote: 'yangnyeom' }, { q: '', name: 'butter', source: 'S1', quote: 'butter' }], texts);
+  assert.deepEqual([r.kept, r.dropped, r.unproven], [[], ['butter'], [{ name: 'chilli sauce', quote: 'yangnyeom' }]]);
+  const said = doubts({ ingredients: [{ q: '1', name: 'egg', quote: '1 egg', from: 'captions' }], unproven: r.unproven }).join('\n');
+  assert.match(said, /“yangnyeom” \(maybe chilli sauce\)/);
+  assert.doesNotMatch(said, /doesn’t mention/);
+});
+
+test('hashtags under a list are not ingredients', () => {
+  assert.deepEqual(findTextRecipe('Ingredients\n1 kilo chicken\n1/2 cup soy sauce\nBoiled eggs\n#adobo #fypシ゚ #easyrecipe').ingredients.map((i) => i.line), ['1 kilo chicken', '1/2 cup soy sauce', 'Boiled eggs']);
+});
+
+test('finds a recipe link without https, and ignores a directory of other recipes', () => {
+  assert.deepEqual(recipeLinks('Full recipe: christieathome.com/blog/honey-garlic-chicken/', 'christieathome'), ['https://christieathome.com/blog/honey-garlic-chicken/']);
+  assert.deepEqual(recipeLinks('Mix 1/2 cup soy.Add 3.5/4 of it. Email me: a@b.com/x', 'x'), []);
+  const more = ['CHICKEN FEET RECIPES', 'POTATO RECIPE', 'BEEF RECIPES', 'SAUSAGE RECIPE', 'CAKE RECIPES'].map((l, n) => `${l}: https://rb.gy/abc${n}`).join('\n');
+  assert.deepEqual(recipeLinks(more, 'Kusina ni Lola'), []);
+  assert.deepEqual(recipeLinks(`Full recipe: https://lola.example/adobo-recipe\n${more}`, 'Kusina ni Lola'), ['https://lola.example/adobo-recipe']);
+});
+
+test('a typo isn’t reported as missed when another source spells it right', () => {
+  const adobo = info('Ingredients\n1 kilo chicken\n1/2 cup soy sauce\n6 cloves garlic\n2 bag leaves');
+  adobo.texts.push({ id: 'S2', kind: 'onscreen', label: 'screen', text: '2 bay leaves' });
+  const row = (source: string, quote: string, name: string) => ({ source, quote, q: '', name, group: '' });
+  const reply = (rows: ReturnType<typeof row>[]) => ({ title: 'Adobo', minutes: null, servings: null, tags: [], steps: [], nutrition: null, allergens: [], ingredients: [row('S1', '1 kilo chicken', 'chicken'), row('S1', '1/2 cup soy sauce', 'soy sauce'), row('S1', '6 cloves garlic', 'garlic'), ...rows] });
+  assert.deepEqual(checkReply(reply([row('S2', '2 bay leaves', 'bay leaves')]), adobo).missed, []);
+  assert.deepEqual(checkReply(reply([]), adobo).missed, ['2 bag leaves']);
+});
+
+test('points out foods the creator mentions that aren’t in the list', () => {
+  const adobo: LinkInfo = { ...info('Ingredients\n1 kilo chicken\n1/2 cup soy sauce\n6 cloves garlic\n#beef #garlicbread'), title: 'Adobo' };
+  adobo.texts.push({ id: 'S2', kind: 'captions', label: 'said', text: 'add the soy sauce at oyster sauce, bawang and green onions. You can substitute 250g milk + 1 tbsp vinegar, or honey' });
+  const reply = { title: 'Adobo', minutes: null, servings: null, tags: [], steps: [], nutrition: null, allergens: [], ingredients: [['1 kilo chicken', 'chicken'], ['1/2 cup soy sauce', 'soy sauce'], ['6 cloves garlic', 'garlic']].map(([quote, name]) => ({ source: 'S1', quote, q: '', name, group: '' })) };
+  assert.deepEqual(checkReply(reply, adobo).mentioned, ['oyster sauce', 'spring onion']);
+  assert.match(doubts({ ingredients: checkReply(reply, adobo).ingredients, mentioned: ['oyster sauce'] }).join('\n'), /mentioned, but not in the list below: oyster sauce/i);
+});

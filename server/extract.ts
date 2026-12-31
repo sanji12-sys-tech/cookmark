@@ -2,7 +2,9 @@ import Anthropic from '@anthropic-ai/sdk';
 import { jsonSchemaOutputFormat } from '@anthropic-ai/sdk/helpers/json-schema';
 import type { LinkInfo } from './sources';
 import { parseIngredientLine } from '../src/lib/recipe';
-import { checkIngredients, normalise, ownWords, quoteFound, servingsFound } from './verify';
+import { checkIngredients, namesFood, ownWords, quoteFound, servingsFound } from './verify';
+import { normalise } from './words';
+import { foodsMentioned } from './foods';
 import { findTextRecipe, tidyIngredient } from './recipePage';
 import type { Nutrition, SourceKind, Step, Tag } from '../src/types';
 
@@ -36,13 +38,17 @@ export interface Extracted {
   dropped: string[];
   /** Ingredients whose amount wasn't in the source, so it's blank. */
   amountCleared: string[];
+  /** Words that are in a source, but don't clearly mean the food the AI named. */
+  unproven: { name: string; quote: string }[];
+  /** Foods the creator mentions that aren't among the ingredients. */
+  mentioned: string[];
   /** Lines the creator wrote in their list that the AI didn't use. */
   missed: string[];
 }
 
 const SYSTEM = `You copy recipes out of source texts for a home cook in Australia. You are a careful transcriber, not a recipe writer.
 
-You get a video or page title and numbered sources: the creator's recipe page, the video description, comments, captions, text the cook pasted, or words copied from the cook's screenshots.
+You get a video or page title and numbered sources: the creator's recipe page, the video description, comments, words typed on the video, captions of what is said, text the cook pasted, or words copied from the cook's screenshots.
 
 Ingredients
 - List an ingredient only if a source says it is in this dish. Never add one because the dish usually has it, or because of the title.
@@ -50,7 +56,10 @@ Ingredients
 - "q" is the amount exactly as the source states it, such as "500 g" or "2 tbsp". Use "" if the source gives no amount. Do not convert or estimate amounts.
 - "name" is lower case, with preparation after a comma ("onion, diced"). Keep the creator's own words for the food, including the kind ("double cream", "dark soy sauce", "ketchup"). Only change a name when it is exactly the same food under its Australian name: bell pepper is capsicum, cilantro is coriander, scallion or green onion is spring onion, shrimp is prawns, cornstarch is cornflour, ground beef is beef mince. Never swap a food for a similar one.
 - "group" is the part of the dish it is for ("Diane sauce", "Mash") when the source groups its list, otherwise "". Keep an ingredient that appears in two groups once in each.
-- If several sources list the recipe, use the most complete one from the creator: pasted text, then screenshots, then the recipe page, then the description, then the creator's comment, then captions. Use a viewer's comment only if nothing else lists ingredients. Do not list the same ingredient twice from different sources.
+- Be complete. Start from the creator's fullest list, preferring: pasted text, then screenshots, then the recipe page, then the description, then the words on the screen, then the creator's comment, then captions. Then read every other source from the creator, and every method, line by line, and add each ingredient used in this dish that the list leaves out ("add the oyster sauce"), quoting the words that say so. Include small things: oil for frying, seasoning, garnishes and what it is served with.
+- List each food once for each part of the dish, not once per source. When the fullest list gives no amount and another of the creator's sources does, quote the one with the amount. Use a viewer's comment only if nothing else lists ingredients.
+- When one line names several foods ("salt, pepper & garlic powder"), list each on its own.
+- Sources can be in any language, often Tagalog or mixed. Read them all. Quote the original words unchanged, but give "name" in English and use English units in "q".
 - In screenshots, [unclear] marks a word that couldn't be read. Never guess it: leave out that amount, or the whole ingredient if the food itself is unclear.
 - If a source is clearly about a different dish from the video, ignore it.
 - If no source lists ingredients, return an empty list. An empty list is a correct answer.
@@ -146,14 +155,23 @@ const nameFor = (i: { name: string; quote: string }) =>
 export function checkReply(p: Reply, info: LinkInfo): Extracted {
   const texts = new Map(info.texts.map((s) => [s.id, s.text]));
   const kindOf = new Map(info.texts.map((s) => [s.id, s.kind]));
-  const { kept, dropped, amountCleared } = checkIngredients(p.ingredients, texts);
+  const { kept, dropped, unproven, amountCleared } = checkIngredients(p.ingredients, texts);
   // Check the other way too: did it skip anything from the list it was copying?
   const quotes = kept.map((i) => normalise(i.quote));
   const missed = info.texts
     .filter((s) => kept.filter((i) => i.source === s.id).length > kept.length / 2)
-    .flatMap((s) => s.recipe?.ingredients ?? findTextRecipe(s.text).ingredients.map((i) => i.line))
+    .flatMap((s) => {
+      const lines = s.recipe?.ingredients ?? findTextRecipe(s.text).ingredients.map((i) => i.line);
+      // "2 bag leaves" is covered by "2 bay leaves" copied from another source.
+      const elsewhere = kept.filter((i) => i.source !== s.id);
+      return lines.filter((line) => !elsewhere.some((i) => namesFood(i.name, line)));
+    })
     .filter((line) => !p.steps.some((s) => quoteFound(line, s.quote) || quoteFound(s.quote, line))) // "Bake at 190C" is a step
     .filter((line) => !quotes.some((q) => normalise(line).includes(q) || q.includes(normalise(line))));
+  // And did it skip a food that's only spoken, typed on the video or named in the method?
+  const theirs = info.texts.filter((s) => s.kind !== 'page' && s.kind !== 'viewer-comment').map((s) => s.text);
+  const known = [...kept.flatMap((i) => [i.name, i.quote, i.group]), ...missed, ...unproven.flatMap((u) => [u.name, u.quote])];
+  const mentioned = kept.length ? foodsMentioned(theirs.join('\n'), known) : [];
   return {
     title: (p.title || info.title).slice(0, 120),
     minutes: whole(p.minutes),
@@ -167,6 +185,8 @@ export function checkReply(p: Reply, info: LinkInfo): Extracted {
     nutrition: kept.length ? p.nutrition : null,
     allergens: kept.length ? p.allergens : [],
     dropped,
+    unproven,
+    mentioned,
     amountCleared,
     missed
   };

@@ -24,6 +24,7 @@ const CAME_FROM: Record<RecipeSource['kind'], string> = {
   screenshot: 'your screenshots',
   page: 'the recipe page',
   description: 'the video description',
+  onscreen: 'the words on the video',
   'creator-comment': 'the creator’s own comment',
   captions: 'the video’s captions',
   'viewer-comment': 'a viewer’s comment'

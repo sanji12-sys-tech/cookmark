@@ -8,7 +8,8 @@ import type { RecipeSource, Source } from '../src/types';
 //   2. the recipe page the description links to
 //   3. comments: the creator's own, plus any that write the recipe out
 //   4. the captions, when YouTube allows it (it usually doesn't)
-// For a TikTok it's the caption, the recipe page it links to and the subtitles.
+// For a TikTok it's the caption, the words typed on the video, the recipe page it
+// links to and the subtitles.
 // Instagram and Facebook tell apps to stay out, so their links aren't opened.
 // Pages that refuse outside readers are reported, so you can paste them in.
 
@@ -30,6 +31,8 @@ export interface LinkInfo {
   /** Places that probably have the recipe but wouldn't let us read them. */
   blocked: { label: string; url: string }[];
   notes: string[];
+  /** What to tell the user if the recipe turns out thin, because the spoken words couldn't be read. */
+  unheard?: string;
 }
 
 const UA =
@@ -71,15 +74,24 @@ const NOT_RECIPES = [
 const SAYS_RECIPE = /recipe|ingredients|full method|written|print/i;
 const SHOPPING = /discount|coupon|shop|store|affiliate|cookbook|book|ref=|merch|sponsor|join\b/i;
 
+// "https://site.com/recipe", or "site.com/recipe" without it (but not an email address).
+const LINK = /https?:\/\/[^\s)\]>"']+|(?<![\w@./-])(?:[a-z0-9-]{2,40}\.){1,3}(?:com|net|org|co|au|uk|ca|nz|ph|me|blog|kitchen|recipes)\/[^\s)\]>"']+/gi;
+// "BEEF RECIPES: https://…"
+const OTHER_RECIPES = /^\W*(?!(?:full|the|written|printable|get)\b)[a-z][a-z ]{2,40}\brecipes?\s*[:\-–]\s*https?:/i;
+
 const squash = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
 
 /** Links in a description that probably lead to the written recipe, likeliest first. */
 export function recipeLinks(description: string, creator: string): string[] {
   const lines = description.split('\n');
   const scored = new Map<string, number>();
+  // Several of these are a directory of the creator's other videos, not this recipe.
+  const others = lines.filter((l) => OTHER_RECIPES.test(l));
   lines.forEach((line, n) => {
-    for (const m of line.matchAll(/https?:\/\/[^\s)\]>"']+/g)) {
-      const url = m[0].replace(/[.,;:!?]+$/, '');
+    for (const m of line.matchAll(LINK)) {
+      const found = m[0].replace(/[.,;:!?]+$/, '');
+      const url = /^https?:/i.test(found) ? found : `https://${found}`;
+      if (!URL.canParse(url)) continue;
       const host = hostOf(url);
       if (!host || onSite(host, NOT_RECIPES)) continue;
       const path = new URL(url).pathname.replace(/\/+$/, '');
@@ -92,6 +104,7 @@ export function recipeLinks(description: string, creator: string): string[] {
       const site = squash(host.split('.')[0]);
       if (site.length > 3 && (squash(creator).includes(site) || (squash(creator).length > 3 && site.includes(squash(creator))))) score += 2;
       if (path.split('-').length >= 3) score += 1;
+      if (others.length > 3 && others.includes(line)) score -= 4;
       if (SHOPPING.test(url) || SHOPPING.test(beside)) score -= 4;
       // A site's front page is never the recipe itself.
       if (!path) continue;
@@ -256,6 +269,7 @@ async function youtube(url: string, id: string): Promise<LinkInfo> {
   addText(info, 'description', 'Video description', description, { url: watch });
   addText(info, 'creator-comment', 'Creator’s comment', byCreator.join('\n\n'), { url: watch });
   addText(info, 'captions', 'What’s said in the video', spoken, { url: watch });
+  if (!spoken) info.unheard = 'YouTube didn’t share what’s said in this video, so only the written parts were read. To add the rest: on a computer, open the video, choose “Show transcript” under the description, copy it and paste it here.';
   addText(info, 'viewer-comment', 'A viewer’s comment', byViewers.join('\n\n'), { url: watch });
   return info;
 }
@@ -266,6 +280,8 @@ export interface TikTokPost {
   caption: string;
   creator: string;
   cover: string;
+  /** Words the creator typed onto the video, one per line. Some list the whole recipe only here. */
+  onScreen: string;
   /** Address of the subtitles, or ''. */
   subtitles: string;
 }
@@ -277,6 +293,7 @@ export function readTikTok(html: string): TikTokPost | 'gone' | null {
     contents?: { desc?: string }[];
     author?: { nickname?: string; uniqueId?: string };
     video?: { cover?: string; subtitleInfos?: { Url?: string; LanguageCodeName?: string }[] };
+    stickersOnItem?: { stickerText?: string[] }[];
     imagePost?: { images?: { imageURL?: { urlList?: string[] } }[] };
   };
   let detail: { statusCode?: number; itemInfo?: { itemStruct?: Item } } | undefined;
@@ -290,9 +307,11 @@ export function readTikTok(html: string): TikTokPost | 'gone' | null {
   if (!item) return detail?.statusCode ? 'gone' : null;
   // `contents` keeps the caption's line breaks; `desc` runs it all together.
   const lines = (item.contents ?? []).map((c) => c.desc ?? '').join('\n');
+  const typed = (item.stickersOnItem ?? []).flatMap((s) => s.stickerText ?? []).map((t) => t.replace(/\s+/g, ' ').trim());
   const subs = (item.video?.subtitleInfos ?? []).filter((s) => s.Url);
   return {
     caption: (lines.trim() ? lines : item.desc ?? '').trim(),
+    onScreen: [...new Set(typed)].filter(Boolean).join('\n'),
     creator: item.author?.nickname || item.author?.uniqueId || '',
     cover: item.video?.cover || item.imagePost?.images?.[0]?.imageURL?.urlList?.[0] || '',
     subtitles: (subs.find((s) => /^en/i.test(s.LanguageCodeName ?? '')) ?? subs[0])?.Url ?? ''
@@ -343,7 +362,9 @@ async function tiktok(url: string): Promise<LinkInfo> {
   const spoken = post.subtitles ? await fetchText(post.subtitles).then(vttText).catch((e) => (console.warn('TikTok subtitles not read:', e instanceof Error ? e.message : e), '')) : '';
   await addLinkedPages(info, post.caption);
   addText(info, 'description', 'TikTok caption', post.caption, { url: info.url });
+  addText(info, 'onscreen', 'Words on the screen', post.onScreen, { url: info.url });
   addText(info, 'captions', 'What’s said in the video', spoken, { url: info.url });
+  if (!spoken) info.unheard = 'This TikTok has no subtitles, so Cookmark couldn’t check what’s said in it. If the creator put the recipe in the comments, copy it and paste it here.';
   return info;
 }
 

@@ -243,9 +243,9 @@ app.post('/api/import', async (req, res, next) => {
       if (!info.texts.length) return;
       if (key) {
         try {
-          const { dropped, amountCleared: _, missed, ...x } = await extractRecipe(info, key, MODEL);
+          const { dropped, unproven, mentioned, amountCleared: _, missed, ...x } = await extractRecipe(info, key, MODEL);
           Object.assign(draft, x, { title: x.title || draft.title });
-          draft.check = doubts({ ingredients: draft.ingredients, dropped, missed, shots });
+          draft.check = doubts({ ingredients: draft.ingredients, dropped, unproven, mentioned, missed, shots });
           return;
         } catch (e) {
           console.error('AI extraction failed:', e);
@@ -263,6 +263,8 @@ app.post('/api/import', async (req, res, next) => {
     };
 
     await Promise.all([cover(), read()]);
+    // Only worth saying when the written parts weren't enough: hardly any amounts.
+    if (info.unheard && draft.ingredients.filter((i) => i.q).length < 3) draft.warnings.push(info.unheard);
     const used = new Set(draft.ingredients.map((i) => i.from));
     draft.sources = info.texts.map(({ kind, label, url: u }) => ({ kind, label, ...(u ? { url: u } : {}), used: used.has(kind) }));
     res.json(draft);
