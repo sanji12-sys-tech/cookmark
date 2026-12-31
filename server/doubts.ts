@@ -27,14 +27,16 @@ export function doubts({ ingredients, dropped = [], unproven = [], mentioned = [
   if (from.has('captions')) out.push('Some of these were spoken in the video, not written down, so a word may be misheard or missing.');
   if (from.size === 1 && from.has('viewer-comment')) out.push('These come from a viewer’s comment, not from the creator.');
   const bare = ingredients.filter((i) => !i.q && !NO_AMOUNT_NEEDED.test(`${i.name} | ${i.group ?? ''}`)).map((i) => i.name);
-  if (bare.length) out.push(`No amount was found for: ${bare.join('; ')}.`);
+  if (bare.length > 4 && !ingredients.some((i) => i.q)) out.push('No amounts were found for any of the ingredients.');
+  else if (bare.length) out.push(`No amount was found for: ${bare.join('; ')}.`);
   if (shots && from.has('screenshot')) {
     const { check, onlySecond } = disagreements(ingredients.filter((i) => i.from === 'screenshot'), shots);
     if (check.length) out.push(`Hard to read in your screenshots: ${check.join('; ')}.`);
     if (onlySecond.length) out.push(`Might also be in your screenshots: ${onlySecond.join('; ')}.`);
     if (/\[unclear\]/i.test(shots.text)) out.push('Some words in your screenshots couldn’t be read, so an ingredient or amount may be missing.');
   }
-  if (missed.length) out.push(`Also in the creator’s list, but not added: ${missed.join('; ')}.`);
+  const skipped = missed.filter((m) => !unproven.some((u) => m.includes(u.quote) || u.quote.includes(m))); // said once is enough
+  if (skipped.length) out.push(`Also in the creator’s list, but not added: ${skipped.join('; ')}.`);
   if (unproven.length) out.push(`Not added, because it isn’t certain what these words mean: ${unproven.map((u) => `“${u.quote}” (maybe ${u.name})`).join('; ')}.`);
   if (mentioned.length) out.push(`Mentioned, but not in the list below: ${mentioned.join('; ')}. Add any that belong.`);
   if (dropped.length) out.push(`Left out because the source doesn’t mention them: ${dropped.join('; ')}.`);

@@ -32,7 +32,12 @@ const SAME_FOOD: string[][] = [
   ['chicken mince', 'ground chicken'],
   ['turkey mince', 'ground turkey'],
   ['lamb mince', 'ground lamb'],
-  ['cornflour', 'cornstarch', 'corn starch'],
+  ['cornflour', 'cornstarch', 'corn starch', 'corn flour'],
+  // The same word, written as one or two
+  ['breadcrumb', 'bread crumb'],
+  ['chickpea', 'chick pea'],
+  ['peppercorn', 'pepper corn'],
+  ['buttermilk', 'butter milk'],
   ['plain flour', 'all purpose flour'],
   ['icing sugar', 'powdered sugar', 'confectioners'],
   ['bicarb', 'baking soda'],

@@ -236,7 +236,7 @@ test('only takes a few normal pictures', () => {
 });
 
 test('a food keeps the creator’s own words, unless it is the same food in Australia', () => {
-  for (const [name, quote] of [['coriander', '1 cup cilantro'], ['spring onion, sliced', '2 scallions'], ['beef mince', '1 lb ground beef'], ['red capsicum', '1 red bell pepper'], ['cornflour, for slurry', '1 tbsp corn starch'], ['tomatoes', '1 tomato']]) assert.ok(ownWords(name, quote), name);
+  for (const [name, quote] of [['coriander', '1 cup cilantro'], ['spring onion, sliced', '2 scallions'], ['beef mince', '1 lb ground beef'], ['red capsicum', '1 red bell pepper'], ['cornflour, for slurry', '1 tbsp corn starch'], ['cornflour', '½ cup corn flour'], ['breadcrumbs', '1 cup bread crumbs'], ['tomatoes', '1 tomato']]) assert.ok(ownWords(name, quote), name);
   for (const [name, quote] of [['thickened cream', '150 ml Double cream'], ['tomato sauce', '1 tbsp ketchup'], ['beef mince', '1 lb ground pork'], ['cream', '1 cup half and half']]) assert.ok(!ownWords(name, quote), name);
   const r = checkReply(
     { title: 'x', minutes: null, servings: 4, tags: [], steps: [], nutrition: null, allergens: [], ingredients: [{ source: 'S1', quote: '150 ml Double cream', q: '150 ml', name: 'thickened cream', group: '' }] },
@@ -318,4 +318,11 @@ test('points out foods the creator mentions that aren’t in the list', () => {
   const reply = { title: 'Adobo', minutes: null, servings: null, tags: [], steps: [], nutrition: null, allergens: [], ingredients: [['1 kilo chicken', 'chicken'], ['1/2 cup soy sauce', 'soy sauce'], ['6 cloves garlic', 'garlic']].map(([quote, name]) => ({ source: 'S1', quote, q: '', name, group: '' })) };
   assert.deepEqual(checkReply(reply, adobo).mentioned, ['oyster sauce', 'spring onion']);
   assert.match(doubts({ ingredients: checkReply(reply, adobo).ingredients, mentioned: ['oyster sauce'] }).join('\n'), /mentioned, but not in the list below: oyster sauce/i);
+});
+
+test('says it once when a video gives no amounts at all', () => {
+  const plain = (name: string, q = '') => ({ q, name, from: 'onscreen' as const, quote: name });
+  const names = ['beef', 'onions', 'tomatoes', 'taro', 'okra'];
+  assert.deepEqual(doubts({ ingredients: names.map((n) => plain(n)) }), ['No amounts were found for any of the ingredients.']);
+  assert.match(doubts({ ingredients: [plain('rice', '1 cup'), ...names.map((n) => plain(n))] }).join(), /No amount was found for: beef; onions/);
 });
