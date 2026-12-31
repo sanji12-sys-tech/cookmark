@@ -245,6 +245,7 @@ app.post('/api/import', async (req, res, next) => {
         try {
           const { dropped, unproven, mentioned, amountCleared: _, missed, ...x } = await extractRecipe(info, key, MODEL);
           Object.assign(draft, x, { title: x.title || draft.title });
+          draft.suggest = [...missed, ...mentioned];
           draft.check = doubts({ ingredients: draft.ingredients, dropped, unproven, mentioned, missed, shots });
           return;
         } catch (e) {
@@ -293,6 +294,7 @@ if (built) {
   // Files in assets/ have a new name whenever they change, so browsers can keep
   // them. The page itself and the offline helper (sw.js) are always re-checked.
   app.use('/assets', express.static(join(dist, 'assets'), { immutable: true, maxAge: '1y', fallthrough: false }));
+  app.use('/fonts', express.static(join(dist, 'fonts'), { maxAge: '30d', fallthrough: false }));
   app.use(express.static(dist, { index: false, setHeaders: (res) => res.set('Cache-Control', 'no-cache') }));
   app.get('*', (_req, res) => res.set('Cache-Control', 'no-cache').sendFile(join(dist, 'index.html')));
 }

@@ -81,7 +81,7 @@ export function RecipePage({ recipe: r, planned, onToggleWeek }: Props) {
               allowFullScreen
             />
           ) : (
-            <Photo key={r.photos[current]} src={r.photos[current]} tint={tintFor(r.id)} alt={r.title} label={r.photos.length ? '' : 'No photo yet'} iconSize={56} className="recipe__photo" />
+            <Photo first key={r.photos[current]} src={r.photos[current]} tint={tintFor(r.id)} alt={r.title} label={r.photos.length ? '' : 'No photo yet'} iconSize={56} className="recipe__photo" />
           )}
           {r.photos.length > 1 && (
             <div className="thumbs" role="group" aria-label="Photos">

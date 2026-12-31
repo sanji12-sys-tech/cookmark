@@ -52,7 +52,7 @@ export function NotesModal({ items, meals, summary, onClose }: Props) {
       await navigator.clipboard.writeText(markdown);
       setStatus('Copied. Paste it into a new note.');
     } catch {
-      setStatus("Couldn't copy here. Use Send to Apple Notes instead.");
+      setStatus('This browser didn’t allow copying. Use Send to Apple Notes instead.');
     }
   };
 
@@ -90,7 +90,7 @@ export function NotesModal({ items, meals, summary, onClose }: Props) {
             {status}
           </p>
         </div>
-        <div className="phone" aria-label="Preview of the note">
+        <div className="phone" role="group" aria-label="Preview of the note">
           <div className="phone__screen">
             <p className="phone__title">{NOTE_TITLE}</p>
             <p className="small muted">{summary}</p>

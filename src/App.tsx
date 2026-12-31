@@ -8,6 +8,7 @@ import { back, go, href, useRoute, type Route } from './lib/router';
 import { useTicks } from './lib/ticks';
 import { useTheme } from './lib/theme';
 import { toast } from './lib/toast';
+import { forget, keep } from './lib/unfinished';
 import type { Finding } from './lib/library';
 import { Library } from './components/Library';
 import { WeekView } from './components/WeekView';
@@ -26,7 +27,11 @@ import { IconCalendar, IconCart, IconEgg, IconMoon, IconPlus, IconSun } from './
 
 // A link handed over in the address (cookmark/?add=https://...), e.g. by an iPhone shortcut.
 const handedOver = new URLSearchParams(window.location.search).get('add') ?? '';
-if (handedOver) window.history.replaceState(null, '', `${window.location.pathname}${href.add}`);
+if (handedOver) {
+  forget('add');
+  keep('add', { add: { mode: 'import', link: handedOver, text: '', draft: null } });
+  window.history.replaceState(null, '', `${window.location.pathname}${href.add}`);
+}
 
 export default function App() {
   const { status, recipes, plan, extras, error, noConnection, busy, unsent, oldRecipes } = useCookmark();
@@ -107,7 +112,7 @@ export default function App() {
       case 'shop':
         return <ShopView items={shopping} extras={extras} mealCount={meals.length} ticks={ticks} onExtras={actions.saveExtras} onNotes={() => setNotesOpen(true)} />;
       case 'add':
-        return <ImportPage startLink={handedOver} onSave={save} onCancel={() => back(href.library)} />;
+        return <ImportPage onSave={save} onCancel={() => back(href.library)} />;
       case 'library':
         return <Library recipes={recipes} plan={plan} meals={meals} finding={finding} onFind={setFinding} onToggleWeek={toggleWeek} />;
     }
@@ -118,7 +123,7 @@ export default function App() {
         <main className="page page--narrow" tabIndex={-1}>
           <BackLink to={href.recipe(recipe.id)} label={recipe.title} />
           <h1 className="display">Edit recipe</h1>
-          <RecipeForm key={recipe.id} seed={recipe} submitLabel="Save changes" onSave={save} onCancel={() => back(href.recipe(recipe.id))} />
+          <RecipeForm key={recipe.id} keepAs={`edit:${recipe.id}`} seed={recipe} submitLabel="Save changes" onSave={save} onCancel={() => back(href.recipe(recipe.id))} />
         </main>
       );
     return <RecipePage key={recipe.id} recipe={recipe} planned={planned} onToggleWeek={() => toggleWeek(recipe)} />;
@@ -143,6 +148,9 @@ export default function App() {
   return (
     <>
       <div className="app no-print">
+        <button type="button" className="skip" onClick={() => document.querySelector<HTMLElement>('main')?.focus()}>
+          Skip to the page
+        </button>
         <header className="topbar">
           <div className="topbar__inner">
             <a className="brand" href={href.library}>

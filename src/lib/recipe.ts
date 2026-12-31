@@ -120,6 +120,15 @@ export function textToIngredients(text: string): Ingredient[] {
   return out;
 }
 
+/** Adds a line to the ingredients box, before the first "Sauce:" part so it isn't taken as part of the sauce. */
+export function addIngredientLine(text: string, line: string): string {
+  const lines = text.trimEnd() ? text.trimEnd().split('\n') : [];
+  const part = lines.findIndex((l) => l.trim().endsWith(':'));
+  if (part < 0) return [...lines, line].join('\n');
+  const before = lines.slice(0, part).join('\n').trimEnd();
+  return [...(before ? [before] : []), line, '', ...lines.slice(part)].join('\n');
+}
+
 /** 135 seconds is "2:15". */
 export function fmtClock(sec: number): string {
   const h = Math.floor(sec / 3600);

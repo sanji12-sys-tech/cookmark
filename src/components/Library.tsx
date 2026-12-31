@@ -28,7 +28,7 @@ export function Library({ recipes, plan, meals, finding, onFind, onToggleWeek }:
     <main className="page" tabIndex={-1}>
       {!looking && tonight.length > 0 ? (
         <section className="tonight" aria-label="Tonight’s meal">
-          <Photo src={tonight[0].recipe.photos[0]} tint={tintFor(tonight[0].recipe.id)} alt="" label="" iconSize={56} className="tonight__photo" />
+          <Photo first src={tonight[0].recipe.photos[0]} tint={tintFor(tonight[0].recipe.id)} alt="" label="" iconSize={56} className="tonight__photo" />
           <div className="tonight__text">
             <p className="body-dim">{DAYS[today()]}’s meal</p>
             <h1 className="display">{tonight.map((m) => m.recipe.title).join(' and ')}</h1>
@@ -83,7 +83,7 @@ export function Library({ recipes, plan, meals, finding, onFind, onToggleWeek }:
       {recipes.length === 0 ? (
         <div className="empty">
           <p className="heading">No recipes yet</p>
-          <p className="muted">Paste a YouTube link or a recipe page to save your first one.</p>
+          <p className="muted">Paste a YouTube, TikTok or recipe page link to save your first one.</p>
           <a className="btn btn--dark" href={href.add}>
             Add a recipe
           </a>

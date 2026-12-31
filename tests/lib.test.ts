@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addAmounts, scaleAmount } from '../src/lib/quantity';
 import { findTimers, ingredientsIn } from '../src/lib/cook';
-import { ingredientsToText, stepsToText, textToIngredients, textToSteps, youtubeId } from '../src/lib/recipe';
+import { addIngredientLine, ingredientsToText, stepsToText, textToIngredients, textToSteps, youtubeId } from '../src/lib/recipe';
+import { forget, keep, unfinished } from '../src/lib/unfinished';
 
 test('scales amounts', () => {
   const cases: [string, number, string][] = [
@@ -46,4 +47,40 @@ test('the edit form keeps groups and step times', () => {
 test('finds the video id', () => {
   assert.equal(youtubeId('https://www.youtube.com/watch?v=yUc3DkZIZOw&t=3'), 'yUc3DkZIZOw');
   assert.equal(youtubeId('https://www.youtube.com/results?search_query=x'), '');
+});
+
+test('a food added with one tap goes with the main ingredients, not into the last part of the dish', () => {
+  assert.equal(addIngredientLine('', 'oyster sauce'), 'oyster sauce');
+  assert.equal(addIngredientLine('1 kg chicken\n', 'oyster sauce'), '1 kg chicken\noyster sauce');
+  const mixed = addIngredientLine('1 kg chicken\n\nGarnish:\nspring onion', 'oyster sauce');
+  assert.deepEqual(textToIngredients(mixed), [{ q: '1 kg', name: 'chicken' }, { q: '', name: 'oyster sauce' }, { q: '', name: 'spring onion', group: 'Garnish' }]);
+  assert.deepEqual(textToIngredients(addIngredientLine('Sauce:\nhoney', 'garlic')), [{ q: '', name: 'garlic' }, { q: '', name: 'honey', group: 'Sauce' }]);
+});
+
+test('an unfinished recipe is kept until it is saved, and photos are the first thing dropped when space runs out', () => {
+  const saved = new Map<string, string>();
+  let room = 1000;
+  Object.assign(globalThis, {
+    localStorage: {
+      getItem: (k: string) => saved.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        if (v.length > room) throw new Error('full');
+        saved.set(k, v);
+      },
+      removeItem: (k: string) => saved.delete(k)
+    }
+  });
+  const form = { title: 'Adobo', creator: '', link: '', minutes: '', servings: '', tags: [], photos: ['/api/photos/a', 'data:' + 'x'.repeat(2000)], ingredients: 'chicken', steps: '', nutrition: {}, allergens: '' };
+  keep('add', { form });
+  assert.equal(unfinished('add')?.form?.photos.length, 2);
+  const onDisk = JSON.parse([...saved.values()][0]);
+  assert.deepEqual(onDisk.form.photos, ['/api/photos/a']);
+  assert.equal(onDisk.form.ingredients, 'chicken');
+  room = 10;
+  keep('add', { form: { ...form, title: 'Changed' } });
+  assert.equal(saved.size, 0, 'never leaves an older version behind');
+  forget('add');
+  assert.equal(unfinished('add'), null);
+  saved.set('cookmark:unfinished:add', JSON.stringify({ at: Date.now() - 3 * 86400000, form }));
+  assert.equal(unfinished('add'), null, 'forgotten after two days');
 });

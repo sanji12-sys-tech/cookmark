@@ -116,6 +116,8 @@ export interface ImportDraft {
   blocked: { label: string; url: string }[];
   /** What isn't certain about the ingredients, for the user to compare with the video. Empty when all is clear. */
   check: string[];
+  /** Foods or lines from the source that aren't among the ingredients, offered as one-tap additions. */
+  suggest?: string[];
   /** Other notes for the user. */
   warnings: string[];
 }

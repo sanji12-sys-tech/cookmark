@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SCREENSHOTS_ON, type ImportDraft, type Recipe } from '../types';
 import { cropToFood } from '../lib/photos';
 import { ingredientKey, splitIngredient } from '../lib/ingredients';
-import { href } from '../lib/router';
+import { go, href } from '../lib/router';
+import { toast } from '../lib/toast';
+import { forget, keep, unfinished } from '../lib/unfinished';
 import { BackLink } from './BackLink';
 import { BLANK_SEED, RecipeForm, type FormSeed } from './RecipeForm';
 import { IconCheck, IconSpark } from './Icons';
@@ -11,8 +13,6 @@ import { Screenshots } from './Screenshots';
 interface Props {
   /** An older recipe to read again from its link, or nothing to add a new one. */
   recheck?: Recipe;
-  /** A link to start from, e.g. from an iPhone shortcut. */
-  startLink?: string;
   onSave: (r: Recipe) => void;
   onCancel: () => void;
 }
@@ -21,18 +21,59 @@ const keysOf = (list: { name: string }[]) => new Map(list.flatMap((i) => splitIn
 
 const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
+// Links being read right now, by the name they're kept under. Reading goes on
+// if you leave the screen, and carries on showing if you come back to it.
+const reading = new Map<string, Promise<ImportDraft>>();
+/** Which of those screens is open. */
+const onScreen = new Set<string>();
+
 /** Add a recipe: from a link, screenshots or text you paste, or by typing it in. */
-export function ImportPage({ recheck, startLink = '', onSave, onCancel }: Props) {
-  const [mode, setMode] = useState<'import' | 'manual'>('import');
-  const [link, setLink] = useState(recheck?.link ?? startLink);
-  const [text, setText] = useState('');
+export function ImportPage({ recheck, onSave, onCancel }: Props) {
+  const keepAs = recheck ? `recheck:${recheck.id}` : 'add';
+  const [before] = useState(() => unfinished(keepAs)?.add);
+  const [mode, setMode] = useState<'import' | 'manual'>(before?.mode ?? 'import');
+  const [link, setLink] = useState(before?.link ?? recheck?.link ?? '');
+  const [text, setText] = useState(before?.text ?? '');
   const [textOpen, setTextOpen] = useState(false);
   const [shots, setShots] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState(() => reading.has(keepAs));
   const [error, setError] = useState('');
-  const [draft, setDraft] = useState<ImportDraft | null>(null);
+  const [draft, setDraft] = useState<ImportDraft | null>(before?.draft ?? null);
   // Goes up with each read, so the form starts over from the new result.
   const [reads, setReads] = useState(0);
+  const showing = useRef(true);
+
+  useEffect(() => {
+    // When re-checking a saved recipe, its link isn't something you'd lose.
+    if (draft || text || (!recheck && (link || mode === 'manual'))) keep(keepAs, { add: { mode, link, text, draft } });
+    else if (!reading.has(keepAs)) forget(keepAs);
+  }, [keepAs, recheck, mode, link, text, draft]);
+
+  /** Shows the result of a read, unless you've gone to another screen by then. */
+  const follow = async (result: Promise<ImportDraft>) => {
+    setBusy(true);
+    try {
+      const d = await result;
+      if (!showing.current) return;
+      setDraft(d);
+      setReads((n) => n + 1);
+      setTextOpen(false);
+      window.scrollTo(0, 0);
+    } catch (e) {
+      if (showing.current) setError(e instanceof Error ? e.message : 'Something went wrong reading that. Try again.');
+    }
+    setBusy(false);
+  };
+  useEffect(() => {
+    showing.current = true;
+    onScreen.add(keepAs);
+    const going = reading.get(keepAs);
+    if (going) void follow(going);
+    return () => {
+      showing.current = false;
+      onScreen.delete(keepAs);
+    };
+  }, [keepAs]);
 
   const read = async () => {
     const url = link.trim();
@@ -42,28 +83,61 @@ export function ImportPage({ recheck, startLink = '', onSave, onCancel }: Props)
       return;
     }
     setError('');
-    setBusy(true);
-    try {
-      const res = await fetch('/api/import', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url, text: pasted, ...(shots.length ? { images: shots } : {}), ...(recheck?.photos.length ? { photo: false } : {}) })
-      }).catch(() => {
-        throw new Error('Can’t reach Cookmark right now. Check your connection and try again.');
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok || !data) throw new Error(data?.error || 'Something went wrong reading that. Try again.');
-      const d = data as ImportDraft;
-      // Crop the cover photo to the finished dish and brighten the colours.
-      if (d.photos[0]) d.photos = [await cropToFood(d.photos[0], d.photoCrop).catch(() => d.photos[0])];
-      setDraft(d);
-      setReads((n) => n + 1);
-      setTextOpen(false);
-      window.scrollTo(0, 0);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong reading that. Try again.');
-    }
-    setBusy(false);
+    const result = fetchDraft(url, pasted).then((d) => {
+      // The form starts again from the new result. It's kept even if you've left.
+      keep(keepAs, { add: { mode: 'import', link, text, draft: d }, form: undefined });
+      if (!onScreen.has(keepAs)) toast(`${d.title || 'Your recipe'} is ready to check`, { label: 'Open', run: () => go(recheck ? href.recheck(recheck.id) : href.add) }, 12000);
+      return d;
+    });
+    reading.set(keepAs, result);
+    result.catch(() => !onScreen.has(keepAs) && toast('That recipe couldn’t be read. Open Add recipe to try again.')).finally(() => reading.delete(keepAs));
+    await follow(result);
+  };
+
+  const fetchDraft = async (url: string, pasted: string): Promise<ImportDraft> => {
+    const res = await fetch('/api/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url, text: pasted, ...(shots.length ? { images: shots } : {}), ...(recheck?.photos.length ? { photo: false } : {}) })
+    }).catch(() => {
+      throw new Error('Can’t reach Cookmark right now. Check your connection and try again.');
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data) throw new Error(data?.error || 'Something went wrong reading that. Try again.');
+    const d = data as ImportDraft;
+    // Crop the cover photo to the finished dish and brighten the colours.
+    if (d.photos[0]) d.photos = [await cropToFood(d.photos[0], d.photoCrop).catch(() => d.photos[0])];
+    return d;
+  };
+
+  const startOver = () => {
+    const was = unfinished(keepAs);
+    forget(keepAs);
+    setLink('');
+    setText('');
+    setShots([]);
+    setDraft(null);
+    setError('');
+    window.scrollTo(0, 0);
+    toast('Cleared', {
+      label: 'Undo',
+      run: () => {
+        if (!was?.add) return;
+        keep(keepAs, was);
+        setLink(was.add.link);
+        setText(was.add.text);
+        setDraft(was.add.draft);
+        setReads((n) => n + 1);
+      }
+    });
+  };
+  const save = (r: Recipe) => {
+    [keepAs, 'typed'].forEach(forget);
+    onSave(r);
+  };
+  const cancel = () => {
+    [keepAs, 'typed'].forEach(forget);
+    onCancel();
   };
 
   const pasteLink = async () => {
@@ -112,8 +186,17 @@ export function ImportPage({ recheck, startLink = '', onSave, onCancel }: Props)
         </div>
       )}
 
+      {!recheck && draft && (
+        <div className="row between wrap gap">
+          <p className="muted">Not saved yet. It’s kept here until you save it.</p>
+          <button type="button" className="btn" onClick={startOver} disabled={busy}>
+            Add a different recipe
+          </button>
+        </div>
+      )}
+
       {mode === 'manual' && !recheck ? (
-        <RecipeForm seed={{ ...BLANK_SEED, sources: [] }} submitLabel="Save recipe" onSave={onSave} onCancel={onCancel} />
+        <RecipeForm keepAs="typed" seed={{ ...BLANK_SEED, sources: [] }} submitLabel="Save recipe" onSave={save} onCancel={cancel} />
       ) : (
         <>
           {!draft && (
@@ -130,6 +213,8 @@ export function ImportPage({ recheck, startLink = '', onSave, onCancel }: Props)
                     id="link"
                     className="grow"
                     type="url"
+                    spellCheck={false}
+                    autoComplete="off"
                     value={link}
                     onChange={(e) => setLink(e.target.value)}
                     onKeyDown={(e) => e.key === 'Enter' && (e.preventDefault(), read())}
@@ -159,12 +244,12 @@ export function ImportPage({ recheck, startLink = '', onSave, onCancel }: Props)
               <div>{readButton('Read the recipe')}</div>
               <div className="hint-box" role={busy ? 'status' : undefined}>
                 {busy ? (
-                  <p>{shots.length ? 'Reading your screenshots twice, to catch misread amounts.' : 'Reading what the creator wrote, their recipe link and any captions.'} This can take up to a minute.</p>
+                  <p>{shots.length ? 'Reading your screenshots twice, to catch misread amounts.' : 'Reading what the creator wrote, their recipe link and any captions.'} This can take up to a minute. You can look at your other recipes while you wait.</p>
                 ) : (
                   <>
                     <p className="strong">Only what’s really written</p>
                     <p className="small">
-                      Cookmark reads the video’s description or caption, the creator’s recipe link, YouTube comments and any subtitles it can open. Instagram and Facebook don’t let apps read their posts, so {SCREENSHOTS_ON ? 'add screenshots of those' : 'paste their caption as text'} instead. Every ingredient has to match words that were read. Anything that doesn’t is left out, and you’re told.
+                      Cookmark reads the video’s description or caption, words typed on a TikTok, the creator’s recipe link, YouTube comments and any subtitles it can open. Instagram and Facebook don’t let apps read their posts, so {SCREENSHOTS_ON ? 'add screenshots of those' : 'paste their caption as text'} instead. Every ingredient has to match words that were read. Anything that doesn’t is left out, and you’re told.
                     </p>
                   </>
                 )}
@@ -256,7 +341,7 @@ export function ImportPage({ recheck, startLink = '', onSave, onCancel }: Props)
               {(found > 0 || !recheck) && (
                 <>
                   <h2 className="title title--sm">{found ? 'Check it, then save' : 'Or type it in yourself'}</h2>
-                  <RecipeForm key={reads} seed={seed} submitLabel={recheck ? 'Save the checked recipe' : 'Save recipe'} onSave={onSave} onCancel={onCancel} />
+                  <RecipeForm key={reads} keepAs={keepAs} seed={seed} suggest={found ? draft.suggest : []} submitLabel={recheck ? 'Save the checked recipe' : 'Save recipe'} onSave={save} onCancel={cancel} />
                 </>
               )}
             </>
