@@ -118,6 +118,8 @@ export interface ImportDraft {
   check: string[];
   /** Foods or lines from the source that aren't among the ingredients, offered as one-tap additions. */
   suggest?: string[];
+  /** Foods seen in the cover photo that the creator didn't write down. A guess, offered the same way. */
+  seen?: string[];
   /** Other notes for the user. */
   warnings: string[];
 }

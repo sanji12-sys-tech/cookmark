@@ -9,6 +9,8 @@ export interface Unsure {
   unproven?: { name: string; quote: string }[];
   /** Foods the creator mentions that aren't among the ingredients. */
   mentioned?: string[];
+  /** Foods the creator doesn't name, in their words: "fresh veggies". */
+  general?: string[];
   /** In the creator's list, but skipped by the AI. */
   missed?: string[];
   shots?: Reading | null;
@@ -20,10 +22,11 @@ export interface Unsure {
 const NO_AMOUNT_NEEDED = /\bsalt\b|\b(?:black|white|cracked|ground) pepper\b|^pepper\b|\bto (?:taste|serve|top|garnish|finish)\b|\bgarnish\b|\bfor serving\b|\boptional\b|\bspray\b/i;
 
 /** Everything about the ingredients that isn't certain, in plain words. Empty when all of it is clear. */
-export function doubts({ ingredients, dropped = [], unproven = [], mentioned = [], missed = [], shots, plain }: Unsure): string[] {
+export function doubts({ ingredients, dropped = [], unproven = [], mentioned = [], general = [], missed = [], shots, plain }: Unsure): string[] {
   if (!ingredients.length) return [];
   const out: string[] = [];
   const from = new Set(ingredients.map((i) => i.from));
+  if (general.length) out.push(`The creator only says ${general.map((g) => `“${g}”`).join(' and ')} and doesn’t write down which. Watch the video for them, then add them to the list.`);
   if (from.has('captions')) out.push('Some of these were spoken in the video, not written down, so a word may be misheard or missing.');
   if (from.size === 1 && from.has('viewer-comment')) out.push('These come from a viewer’s comment, not from the creator.');
   const bare = ingredients.filter((i) => !i.q && !NO_AMOUNT_NEEDED.test(`${i.name} | ${i.group ?? ''}`)).map((i) => i.name);

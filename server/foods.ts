@@ -88,6 +88,15 @@ const BY_LENGTH = FOODS.flatMap((all) => all.map((word) => ({ word: ` ${normalis
 // "or honey", "instead of butter", "without egg": a choice, not something left out.
 const NOT_USED = /\b(?:(?:or|without|no|not|like)(?: \S+){0,3}|(?:instead|substitut\w*|sub|swap)(?: \S+){0,7}) $/;
 
+// "fresh veggies": the creator names a kind of food, but not which ones.
+const GENERAL = /\b(?:(?:fresh|mixed|assorted|other|more|favou?rite) )?(?:veggies|veggie|vegetables|veg|gulay|toppings|spices|herbs|seasonings|aromatics)\b/gi;
+
+/** Is this only a kind of food ("fresh vegetables"), not a food you could buy? */
+export const isGeneral = (name: string) => normalise(name).replace(GENERAL, '').trim() === '';
+
+/** The words a creator uses for foods they don't name, e.g. "fresh veggies". */
+export const generalWords = (text: string) => [...new Set((text.replace(/#\S+/g, ' ').match(GENERAL) ?? []).map((w) => w.toLowerCase()))];
+
 /** Foods in this text that none of the ingredients already covers. */
 export function foodsMentioned(text: string, have: string[]): string[] {
   const covered = have.map((h) => ` ${normalise(h).split(' ').map(stem).join(' ')} `);

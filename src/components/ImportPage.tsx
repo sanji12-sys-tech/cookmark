@@ -341,7 +341,7 @@ export function ImportPage({ recheck, onSave, onCancel }: Props) {
               {(found > 0 || !recheck) && (
                 <>
                   <h2 className="title title--sm">{found ? 'Check it, then save' : 'Or type it in yourself'}</h2>
-                  <RecipeForm key={reads} keepAs={keepAs} seed={seed} suggest={found ? draft.suggest : []} submitLabel={recheck ? 'Save the checked recipe' : 'Save recipe'} onSave={save} onCancel={cancel} />
+                  <RecipeForm key={reads} keepAs={keepAs} seed={seed} suggest={found ? draft.suggest : []} seen={found ? draft.seen : []} submitLabel={recheck ? 'Save the checked recipe' : 'Save recipe'} onSave={save} onCancel={cancel} />
                 </>
               )}
             </>

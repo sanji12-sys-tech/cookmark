@@ -5,7 +5,7 @@ import { parseScreenshots, readScreenshots, type Reading } from './screenshots';
 import { doubts } from './doubts';
 import Anthropic from '@anthropic-ai/sdk';
 import { extractRecipe, readWithoutAi } from './extract';
-import { fetchImage, findDish, toDataUrl, type FetchedImage } from './photo';
+import { fetchImage, lookAtPhoto, notListed, toDataUrl, type FetchedImage } from './photo';
 import { openStore, storePhotos } from './store';
 import { isLoggedIn, login, loginRequired, requireLogin } from './auth';
 import type { ImportDraft, PlanEntry, Recipe } from '../src/types';
@@ -228,6 +228,7 @@ app.post('/api/import', async (req, res, next) => {
 
     // The sharpest cover photo that exists. It goes to the browser as a data
     // URL so the page can crop it (a canvas can't read other sites' images).
+    let inPhoto: string[] = [];
     const cover = async () => {
       let photo: FetchedImage | null = null;
       for (const u of req.body?.photo === false ? [] : info.photos) {
@@ -236,17 +237,21 @@ app.post('/api/import', async (req, res, next) => {
       }
       if (!photo) return;
       draft.photos = [toDataUrl(photo)];
-      if (key) draft.photoCrop = await findDish(photo, key, MODEL).catch((e) => (console.error('Finding the dish in the photo failed:', e), null));
+      const look = key ? await lookAtPhoto(photo, key, MODEL).catch((e) => (console.error('Looking at the photo failed:', e), null)) : null;
+      draft.photoCrop = look?.crop ?? null;
+      inPhoto = look?.foods ?? [];
     };
 
+    let unnamed = false;
     const read = async () => {
       if (!info.texts.length) return;
       if (key) {
         try {
-          const { dropped, unproven, mentioned, amountCleared: _, missed, ...x } = await extractRecipe(info, key, MODEL);
+          const { dropped, unproven, mentioned, general, amountCleared: _, missed, ...x } = await extractRecipe(info, key, MODEL);
           Object.assign(draft, x, { title: x.title || draft.title });
           draft.suggest = [...missed, ...mentioned];
-          draft.check = doubts({ ingredients: draft.ingredients, dropped, unproven, mentioned, missed, shots });
+          draft.check = doubts({ ingredients: draft.ingredients, dropped, unproven, mentioned, general, missed, shots });
+          unnamed = general.length > 0;
           return;
         } catch (e) {
           console.error('AI extraction failed:', e);
@@ -264,6 +269,8 @@ app.post('/api/import', async (req, res, next) => {
     };
 
     await Promise.all([cover(), read()]);
+    // A creator who writes a full list with amounts has named everything, so the photo has nothing to add.
+    if (draft.ingredients.length && (unnamed || !draft.ingredients.some((i) => i.q))) draft.seen = notListed(inPhoto, draft.ingredients);
     // Only worth saying when the written parts weren't enough: hardly any amounts.
     if (info.unheard && draft.ingredients.filter((i) => i.q).length < 3) draft.warnings.push(info.unheard);
     const used = new Set(draft.ingredients.map((i) => i.from));

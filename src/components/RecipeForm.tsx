@@ -43,6 +43,8 @@ interface Props {
   keepAs: string;
   /** Foods the source mentions that aren't in the list. You decide whether to add them. */
   suggest?: string[];
+  /** Foods seen in the cover photo, offered the same way. */
+  seen?: string[];
   submitLabel: string;
   onSave: (r: Recipe) => void;
   onCancel: () => void;
@@ -62,7 +64,7 @@ const fieldsOf = (seed: FormSeed): FormFields => ({
   allergens: seed.allergens.join(', ')
 });
 
-export function RecipeForm({ seed, keepAs, suggest = [], submitLabel, onSave, onCancel }: Props) {
+export function RecipeForm({ seed, keepAs, suggest = [], seen = [], submitLabel, onSave, onCancel }: Props) {
   const [f, setF] = useState<FormFields>(() => unfinished(keepAs)?.form ?? fieldsOf(seed));
   const [restored, setRestored] = useState(() => !!unfinished(keepAs)?.form && !unfinished(keepAs)?.add);
   const [photoMsg, setPhotoMsg] = useState('');
@@ -84,7 +86,11 @@ export function RecipeForm({ seed, keepAs, suggest = [], submitLabel, onSave, on
     setF(fieldsOf(seed));
     setRestored(false);
   };
-  const toAdd = suggest.filter((s) => !ingredients.toLowerCase().includes(s.toLowerCase()));
+  const notYet = (s: string) => !ingredients.toLowerCase().includes(s.toLowerCase());
+  const offers = [
+    { label: 'Mentioned, but not in your list. Tap any that belong.', foods: suggest.filter(notYet) },
+    { label: 'Maybe in the cover photo. This is a guess from the picture, so tap only what you see in the video.', foods: seen.filter((s) => notYet(s) && !suggest.includes(s)) }
+  ].filter((o) => o.foods.length > 0);
 
   const addPhotos = async (files: FileList | null) => {
     if (!files || !files.length) return;
@@ -222,11 +228,11 @@ export function RecipeForm({ seed, keepAs, suggest = [], submitLabel, onSave, on
         <textarea rows={10} value={ingredients} onChange={(e) => set({ ingredients: e.target.value })} placeholder={'500 g chicken thighs\n3 cloves garlic\n\nSauce:\n2 tbsp soy sauce'} />
         <span className="small muted">End a line with a colon, like “Sauce:”, to start a new part of the dish.</span>
       </label>
-      {toAdd.length > 0 && (
-        <div className="field suggest" role="group" aria-label="Mentioned, but not in your list">
-          <span>Mentioned, but not in your list. Tap any that belong.</span>
+      {offers.map(({ label, foods }) => (
+        <div key={label} className="field suggest" role="group" aria-label={label}>
+          <span>{label}</span>
           <div className="chips">
-            {toAdd.map((s) => (
+            {foods.map((s) => (
               <button key={s} type="button" className="chip" onClick={() => set({ ingredients: addIngredientLine(ingredients, s) })} aria-label={`Add ${s} to the ingredients`}>
                 <IconPlus size={14} />
                 {s}
@@ -234,7 +240,7 @@ export function RecipeForm({ seed, keepAs, suggest = [], submitLabel, onSave, on
             ))}
           </div>
         </div>
-      )}
+      ))}
 
       <label className="field">
         Method, one step per line

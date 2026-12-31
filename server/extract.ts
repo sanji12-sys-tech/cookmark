@@ -4,7 +4,7 @@ import type { LinkInfo } from './sources';
 import { parseIngredientLine } from '../src/lib/recipe';
 import { checkIngredients, namesFood, ownWords, quoteFound, servingsFound } from './verify';
 import { normalise } from './words';
-import { foodsMentioned } from './foods';
+import { foodsMentioned, generalWords, isGeneral } from './foods';
 import { findTextRecipe, tidyIngredient } from './recipePage';
 import type { Nutrition, SourceKind, Step, Tag } from '../src/types';
 
@@ -42,6 +42,8 @@ export interface Extracted {
   unproven: { name: string; quote: string }[];
   /** Foods the creator mentions that aren't among the ingredients. */
   mentioned: string[];
+  /** The creator's words for foods they don't name, like "fresh veggies". */
+  general: string[];
   /** Lines the creator wrote in their list that the AI didn't use. */
   missed: string[];
 }
@@ -148,8 +150,14 @@ export async function extractRecipe(info: LinkInfo, apiKey: string, model: strin
 }
 
 /** The AI's name for a food, unless it uses words the source doesn't. Then it's the source's own words. */
-const nameFor = (i: { name: string; quote: string }) =>
-  ownWords(i.name, i.quote) ? i.name.trim() : parseIngredientLine(tidyIngredient(i.quote)).name;
+export function nameFor(i: { name: string; quote: string }): string {
+  if (ownWords(i.name, i.quote)) return i.name.trim();
+  const written = parseIngredientLine(tidyIngredient(i.quote)).name;
+  // Part of a sentence ("letting the noodles absorb") isn't a name, so keep only the food in it.
+  if (!/\b(?:the|your|it|them|into|until)\b/i.test(written)) return written;
+  const shared = i.name.split(',')[0].split(/\s+/).filter((w) => w.length > 2 && ownWords(w, i.quote)).join(' ');
+  return shared && namesFood(shared, i.quote) ? shared : written;
+}
 
 /** Throws away anything in the reply that its source doesn't back up. */
 export function checkReply(p: Reply, info: LinkInfo): Extracted {
@@ -170,6 +178,15 @@ export function checkReply(p: Reply, info: LinkInfo): Extracted {
     .filter((line) => !quotes.some((q) => normalise(line).includes(q) || q.includes(normalise(line))));
   // And did it skip a food that's only spoken, typed on the video or named in the method?
   const theirs = info.texts.filter((s) => s.kind !== 'page' && s.kind !== 'viewer-comment').map((s) => s.text);
+  // "Fresh veggies" doesn't say which. With no amounts, there's no proper list that would name them.
+  const listed = kept.some((i) => i.q);
+  const general = [
+    ...new Set([
+      ...unproven.filter((u) => isGeneral(u.name)).flatMap((u) => generalWords(u.quote)),
+      ...kept.filter((i) => isGeneral(i.name)).flatMap((i) => generalWords(i.quote)),
+      ...(kept.length && !listed ? generalWords(theirs.join('\n')) : [])
+    ])
+  ];
   const known = [...kept.flatMap((i) => [i.name, i.quote, i.group]), ...missed, ...unproven.flatMap((u) => [u.name, u.quote])];
   const mentioned = kept.length ? foodsMentioned(theirs.join('\n'), known) : [];
   return {
@@ -185,8 +202,9 @@ export function checkReply(p: Reply, info: LinkInfo): Extracted {
     nutrition: kept.length ? p.nutrition : null,
     allergens: kept.length ? p.allergens : [],
     dropped,
-    unproven,
+    unproven: unproven.filter((u) => !isGeneral(u.name)),
     mentioned,
+    general,
     amountCleared,
     missed
   };

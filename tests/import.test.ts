@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { amountFound, checkIngredients, namesFood, quoteFound, ownWords, servingsFound } from '../server/verify';
 import { findPageRecipe, findTextRecipe, isoMinutes } from '../server/recipePage';
 import { doubts } from '../server/doubts';
+import { nameFor } from '../server/extract';
+import { generalWords, isGeneral } from '../server/foods';
+import { notListed } from '../server/photo';
 import { disagreements, parseScreenshots, withoutComments } from '../server/screenshots';
 import { readTikTok, recipeLinks, sourceOf, vttText, youtubeId, type LinkInfo } from '../server/sources';
 import { checkReply, readWithoutAi } from '../server/extract';
@@ -325,4 +328,22 @@ test('says it once when a video gives no amounts at all', () => {
   const names = ['beef', 'onions', 'tomatoes', 'taro', 'okra'];
   assert.deepEqual(doubts({ ingredients: names.map((n) => plain(n)) }), ['No amounts were found for any of the ingredients.']);
   assert.match(doubts({ ingredients: [plain('rice', '1 cup'), ...names.map((n) => plain(n))] }).join(), /No amount was found for: beef; onions/);
+});
+
+test('names a food, not the sentence it was in', () => {
+  assert.equal(nameFor({ name: 'pancit canton noodles', quote: 'letting the noodles absorb' }), 'noodles');
+  assert.equal(nameFor({ name: 'thickened cream', quote: '1 cup double cream' }), 'double cream');
+});
+
+test('says so when the creator doesn’t name the foods', () => {
+  assert.deepEqual(generalWords('Chinese sausage, fresh veggies, and crispy pork #veggies'), ['fresh veggies']);
+  assert.deepEqual(generalWords('2 tbsp vegetable oil'), []);
+  assert.ok(isGeneral('fresh vegetables'));
+  assert.ok(!isGeneral('vegetable oil') && !isGeneral('carrot'));
+  assert.match(doubts({ ingredients: [{ q: '', name: 'pork', from: 'description', quote: 'pork' }], general: ['fresh veggies'] }).join(), /only says “fresh veggies” and doesn’t write down which/);
+});
+
+test('only offers foods from the photo that aren’t listed', () => {
+  const have = [{ name: 'crispy pork', quote: 'crispy pork' }, { name: 'noodles', quote: 'the noodles' }];
+  assert.deepEqual(notListed(['carrot', 'pork', 'egg noodle', 'spring onion'], have), ['carrot', 'spring onion']);
 });
